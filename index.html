@@ -77,6 +77,20 @@ textarea{min-height:64px;resize:vertical;display:block}
 .savebar .row{display:flex;gap:10px}
 .gps{flex:none;width:auto;display:flex;align-items:center;gap:6px;font-size:15px;padding:0 13px}
 .gps.on{color:var(--ok);border-color:var(--ok)}
+.pickbtn{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:46px;border:1px solid var(--edge);border-radius:10px;background:#fff;padding:0 12px;font-size:16px;text-align:left}
+.pickbtn span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pickbtn::after{content:'';flex:none;width:8px;height:8px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg) translate(-2px,-2px)}
+.bad .pickbtn{border-color:var(--red)}
+dialog{border:0;padding:14px 14px calc(14px + env(safe-area-inset-bottom));width:100%;max-width:none;margin:auto 0 0;max-height:88dvh;border-radius:18px 18px 0 0;color:var(--ink);background:var(--card)}
+dialog::backdrop{background:rgba(15,20,55,.5)}
+dialog .head{margin-bottom:10px}
+.tabs{display:flex;gap:4px;background:var(--bg);border-radius:12px;padding:4px;margin-bottom:12px}
+.tabs button{flex:1 1 auto;min-height:44px;border:0;border-radius:9px;background:none;font-size:14px;font-weight:600;color:var(--muted);padding:0 4px;white-space:nowrap}
+.tabs button[aria-pressed=true]{background:#fff;color:var(--blue-d);box-shadow:0 1px 3px rgba(15,20,55,.18)}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.grid button{min-height:46px;border:1px solid var(--edge);border-radius:10px;background:#fff;font-size:15px;font-weight:500;padding:4px;line-height:1.2}
+.grid button.wide{grid-column:1/-1;color:var(--blue-d);font-weight:600}
+.grid button[aria-pressed=true]{background:var(--blue-d);border-color:var(--blue-d);color:#fff}
 summary.more{cursor:pointer;font-weight:600;color:var(--blue-d);display:flex;align-items:center;min-height:44px;list-style:none}
 summary.more::-webkit-details-marker{display:none}
 summary.more::before{content:'+';width:18px;font-size:19px}
@@ -84,7 +98,7 @@ details[open]>summary.more::before{content:'–'}
 
 .filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
 .filters>*{flex:1 1 0;min-width:0}
-#fArea:has(+#fStreet:not([hidden])){flex-basis:100%}
+.filters.three>.pickbtn{flex-basis:100%}
 .quick{flex-wrap:nowrap;overflow-x:auto;margin:0 -12px 10px;padding:2px 12px;scrollbar-width:none}
 .quick::-webkit-scrollbar{display:none}
 .quick button{flex:none;min-height:40px}
@@ -138,7 +152,8 @@ nav button[aria-current=page]{background:var(--card);box-shadow:0 0 0 1px var(--
 .savebar{position:static}
 #v-list{max-width:760px}
 .keys{grid-template-columns:repeat(4,auto)}
-#fArea:has(+#fStreet:not([hidden])){flex-basis:0}
+.filters.three>.pickbtn{flex-basis:0}
+dialog{margin:auto;border-radius:16px;max-width:520px}
 #mapBox{height:calc(100dvh - 270px)}
 }
 @media(prefers-reduced-motion:reduce){.ico.busy svg{animation:none}}
@@ -179,7 +194,7 @@ nav button[aria-current=page]{background:var(--card);box-shadow:0 0 0 1px var(--
       <div class="card">
         <div class="route" id="route"></div>
         <div id="picker" hidden>
-          <label class="f" data-need="area"><span class="lbl">Khu vực</span><select name="area"></select></label>
+          <div class="f" data-need="area"><span class="lbl">Khu vực</span><input type="hidden" name="area"><button type="button" class="pickbtn" data-act="openAreas" data-for="form"><span id="areaName"></span></button></div>
           <label class="f" data-need="street" style="margin-bottom:10px"><span class="lbl">Tuyến đường</span><input name="street" list="streetList" autocomplete="off" placeholder="VD: Lê Duẩn" enterkeyhint="done"></label>
           <datalist id="streetList"></datalist>
           <div class="chips" id="recent"></div>
@@ -214,7 +229,7 @@ nav button[aria-current=page]{background:var(--card);box-shadow:0 0 0 1px var(--
 
   <div id="filterBar" hidden>
     <div class="filters">
-      <select id="fArea" aria-label="Khu vực"></select><select id="fStreet" aria-label="Tuyến đường"></select><select id="fType" aria-label="Ngành"></select>
+      <input type="hidden" id="fArea"><button type="button" class="pickbtn" data-act="openAreas" data-for="filter"><span id="fAreaName"></span></button><select id="fStreet" aria-label="Tuyến đường"></select><select id="fType" aria-label="Ngành"></select>
     </div>
   </div>
 
@@ -230,6 +245,10 @@ nav button[aria-current=page]{background:var(--card);box-shadow:0 0 0 1px var(--
     <div class="legend" id="mapLegend"></div><div id="mapBox"></div><p class="muted" id="mapNote" style="margin:8px 0 0"></p>
   </section>
 </main>
+<dialog id="areas" aria-labelledby="areasTitle">
+  <div class="head"><h2 id="areasTitle">Chọn khu vực</h2><button type="button" class="link" data-act="closeAreas">Đóng</button></div>
+  <div class="tabs" id="areaTabs"></div><div class="grid" id="areaGrid"></div>
+</dialog>
 <div id="toast" role="status" hidden></div>
 
 <script>
@@ -293,7 +312,7 @@ nav button[aria-current=page]{background:var(--card);box-shadow:0 0 0 1px var(--
     ['nav', '#reload', '#menu'].forEach(function (x) { $(x).hidden = false; });
     $('#meName').textContent = d.me.name;
     $('#sheetLink').hidden = !d.sheetUrl; if (d.sheetUrl) $('#sheetLink').href = d.sheetUrl;
-    if (first) { initForm(); initFilters(); show('add'); } else { drawAreas(); drawChips(); initFilters(); render(); }
+    if (first) { initForm(); initFilters(); show('add'); } else { dropGoneArea(); drawChips(); initFilters(); render(); }
   }
   function load() {
     var at = writes, by = code;
@@ -320,7 +339,7 @@ nav button[aria-current=page]{background:var(--card);box-shadow:0 0 0 1px var(--
     ['nav', '#reload', '#menu', '#filterBar', '#v-add', '#v-stats', '#v-map', '#v-list'].forEach(function (x) { $(x).hidden = true; });
     ['#v-stats', '#listBox', '#onStreet', '#route', '#recent', '#streetList'].forEach(function (x) { $(x).innerHTML = ''; });
     if (layer) layer.clearLayers();
-    $('#menu').open = false; form.reset(); $('#login').reset(); askCode();
+    $('#menu').open = false; form.reset(); form.area.value = ''; $('#fArea').value = ''; $('#login').reset(); askCode();
   }
   function askCode(msg) {
     $('#loading').hidden = true; $('#login').hidden = false;
@@ -350,16 +369,33 @@ nav button[aria-current=page]{background:var(--card);box-shadow:0 0 0 1px var(--
     chips('status', D.lists.tinhtrang.map(pair));
     $('#swOther').hidden = pick.software !== OTHER;
   }
-  function drawAreas() {
-    var by = byProvince(), cur = form.area.value;
-    form.area.innerHTML = '<option value="">Chọn khu vực</option>' + Object.keys(by).map(function (p) {
-      return '<optgroup label="' + esc(p) + '">' + by[p].map(function (a) { return '<option>' + esc(a) + '</option>'; }).join('') + '</optgroup>';
-    }).join('');
-    form.area.value = cur;
+  function provinceOf(area) { var a = D.areas.filter(function (x) { return x.area === area; })[0]; return a ? a.province : ''; }
+  function dropGoneArea() { if (form.area.value && !provinceOf(form.area.value)) form.area.value = ''; }
+
+  // ---- Bảng chọn khu vực: chạm tỉnh rồi chạm huyện, không phải kéo danh sách dài ----
+  var sheetFor = 'form', sheetProvince = '';
+  function openAreas(b) {
+    sheetFor = b.dataset.for;
+    var cur = sheetFor === 'form' ? form.area.value : $('#fArea').value;
+    sheetProvince = (cur.slice(0, 2) === 'p:' ? cur.slice(2) : provinceOf(cur)) || remember('bdtt_tinh') || '';
+    drawSheet(); $('#areas').showModal();
   }
+  function drawSheet() {
+    var by = byProvince(), names = Object.keys(by), filter = sheetFor === 'filter', cur = filter ? $('#fArea').value : form.area.value;
+    if (!by[sheetProvince]) sheetProvince = names[0] || '';
+    $('#areaTabs').innerHTML = names.map(function (p) { return '<button type="button" data-act="sheetTab" data-v="' + esc(p) + '" aria-pressed="' + (p === sheetProvince) + '">' + esc(p) + '</button>'; }).join('');
+    var btn = function (v, t, wide) { return '<button type="button" data-act="takeArea" data-v="' + esc(v) + '"' + (wide ? ' class="wide"' : '') + ' aria-pressed="' + (v === cur) + '">' + esc(t) + '</button>'; };
+    $('#areaGrid').innerHTML = (filter ? btn('p:' + sheetProvince, 'Cả ' + sheetProvince, true) : '') + (by[sheetProvince] || []).map(function (a) { return btn(a, a); }).join('') + (filter ? btn('', 'Mọi khu vực', true) : '');
+  }
+  function takeArea(v) {
+    $('#areas').close(); remember('bdtt_tinh', sheetProvince);
+    if (sheetFor === 'filter') { $('#fArea').value = v; $('#fStreet').value = ''; openGroup = ''; limit = 40; initFilters(); return render(); }
+    if (form.area.value !== v && !editing) form.street.value = '';
+    form.area.value = v; complain(); renderAdd();
+  }
+
   function initForm() {
-    drawAreas();
-    form.area.value = remember('bdtt_area') || '';
+    form.area.value = remember('bdtt_area') || ''; dropGoneArea();
     form.street.value = remember('bdtt_street') || '';
     picking = !(form.area.value && form.street.value);
     resetForm();
@@ -416,10 +452,12 @@ nav button[aria-current=page]{background:var(--card);box-shadow:0 0 0 1px var(--
     $('#streetList').innerHTML = Object.keys(names).sort().map(function (n) { return '<option value="' + esc(n) + '">'; }).join('');
     $('#picker').hidden = !picking; $('#route').hidden = picking;
     if (picking) {
-      var seen = {}, rec = newest(D.shops.filter(function (s) { return s.mine; })).filter(function (s) {
+      $('#areaName').textContent = c.area ? c.area + ', ' + provinceOf(c.area) : 'Chọn khu vực';
+      // Chưa chọn khu vực: gợi ý tuyến tôi vừa làm. Đã chọn: gợi ý tuyến đang có ở khu vực đó.
+      var seen = {}, rec = newest(D.shops.filter(function (s) { return c.area ? s.area === c.area : s.mine; })).filter(function (s) {
         var k = s.area + '|' + s.street; if (seen[k]) return false; return seen[k] = true;
-      }).slice(0, 4);
-      $('#recent').innerHTML = rec.map(function (s) { return '<button type="button" data-act="useStreet" data-area="' + esc(s.area) + '" data-street="' + esc(s.street) + '">' + esc(s.street) + (s.area === c.area ? '' : ', ' + esc(s.area)) + '</button>'; }).join('');
+      }).slice(0, c.area ? 6 : 4);
+      $('#recent').innerHTML = rec.map(function (s) { return '<button type="button" data-act="useStreet" data-area="' + esc(s.area) + '" data-street="' + esc(s.street) + '">' + esc(s.street) + (c.area ? '' : ', ' + esc(s.area)) + '</button>'; }).join('');
     } else {
       $('#route').innerHTML = '<div><b>' + esc(c.street) + '</b><span class="muted">' + esc(c.area) + (c.list.length ? ', ' + c.list.length + ' quán' : '') + '</span></div><button type="button" class="btn sec" data-act="pickStreet">Đổi tuyến</button>';
     }
@@ -467,14 +505,12 @@ nav button[aria-current=page]{background:var(--card);box-shadow:0 0 0 1px var(--
 
   // ---- Bộ lọc. Ô khu vực nhận cả tỉnh ("p:Gia Lai") lẫn từng huyện. ----
   function initFilters() {
-    var A = $('#fArea').value, S = $('#fStreet').value, T = $('#fType').value, by = byProvince();
-    $('#fArea').innerHTML = '<option value="">Mọi khu vực</option>' + Object.keys(by).map(function (p) {
-      return '<optgroup label="' + esc(p) + '"><option value="p:' + esc(p) + '">Cả ' + esc(p) + '</option>' + by[p].map(function (a) { return '<option>' + esc(a) + '</option>'; }).join('') + '</optgroup>';
-    }).join('');
-    $('#fArea').value = A; if ($('#fArea').selectedIndex < 0) $('#fArea').value = A = '';
+    var A = $('#fArea').value, S = $('#fStreet').value, T = $('#fType').value;
+    if (A && !(A.slice(0, 2) === 'p:' ? byProvince()[A.slice(2)] : provinceOf(A))) $('#fArea').value = A = '';
+    $('#fAreaName').textContent = !A ? 'Mọi khu vực' : A.slice(0, 2) === 'p:' ? 'Cả ' + A.slice(2) : A;
     var one = A && A.slice(0, 2) !== 'p:';
     options($('#fStreet'), 'Mọi tuyến', one ? countBy(D.shops.filter(function (s) { return s.area === A; }), function (s) { return s.street; }).map(function (x) { return x[0]; }).sort() : [], S);
-    $('#fStreet').hidden = !one;
+    $('#fStreet').hidden = !one; $('.filters').classList.toggle('three', !!one);
     options($('#fType'), 'Mọi ngành', D.lists.nganh.map(function (x) { return x.v; }), T);
   }
   function inPlace(s) {
@@ -578,7 +614,11 @@ nav button[aria-current=page]{background:var(--card);box-shadow:0 0 0 1px var(--
     gps: function () { locate(false); },
     force: function () { save(true); },
     allTypes: function () { allTypes = true; drawChips(); },
-    pickStreet: function () { picking = true; renderAdd(); },
+    pickStreet: function () { picking = true; if (!editing) form.street.value = ''; renderAdd(); },
+    openAreas: openAreas,
+    closeAreas: function () { $('#areas').close(); },
+    sheetTab: function (b) { sheetProvince = b.dataset.v; drawSheet(); },
+    takeArea: function (b) { takeArea(b.dataset.v); },
     pickDone: closePicker,
     useStreet: function (b) { form.area.value = b.dataset.area; form.street.value = b.dataset.street; closePicker(); },
     cancelEdit: function () { resetForm(); form.area.value = remember('bdtt_area') || form.area.value; form.street.value = remember('bdtt_street') || form.street.value; renderAdd(); },
@@ -623,7 +663,7 @@ nav button[aria-current=page]{background:var(--card);box-shadow:0 0 0 1px var(--
     e.preventDefault(); if (e.target.name === 'street') closePicker(); e.target.blur();
   });
   form.addEventListener('submit', function (e) { e.preventDefault(); save(false); });
-  form.area.addEventListener('change', function () { if (!editing) form.street.value = ''; complain(); renderAdd(); });
+  $('#areas').addEventListener('click', function (e) { if (e.target === this) this.close(); });
   form.addEventListener('input', function (e) { if (e.target.closest('.bad')) complain(); });
   // Đã cho phép định vị một lần thì các quán sau tự ghim khi bắt đầu gõ tên.
   form.elements.name.addEventListener('focus', function () { if (gpsAuto && !gps && !editing) locate(true); });
@@ -636,7 +676,7 @@ nav button[aria-current=page]{background:var(--card);box-shadow:0 0 0 1px var(--
   });
   document.addEventListener('change', function (e) {
     if (e.target.id === 'sortBy') { sortBy = e.target.value; return renderStats(); }
-    if (/^f(Area|Street|Type)$/.test(e.target.id)) { openGroup = ''; limit = 40; if (e.target.id === 'fArea') $('#fStreet').value = ''; initFilters(); render(); }
+    if (/^f(Street|Type)$/.test(e.target.id)) { openGroup = ''; limit = 40; initFilters(); render(); }
   });
   $('#q').addEventListener('input', renderList);
   // Đang gõ thì ẩn thanh dưới cho rộng chỗ. Hiện lại chậm một nhịp để nút Lưu không nhảy khỏi ngón tay.
