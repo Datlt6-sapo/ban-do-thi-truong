@@ -293,7 +293,7 @@ nav button[aria-current=page]{background:var(--card);box-shadow:0 0 0 1px var(--
     ['nav', '#reload', '#menu'].forEach(function (x) { $(x).hidden = false; });
     $('#meName').textContent = d.me.name;
     $('#sheetLink').hidden = !d.sheetUrl; if (d.sheetUrl) $('#sheetLink').href = d.sheetUrl;
-    if (first) { initForm(); initFilters(); show('add'); } else { initFilters(); render(); }
+    if (first) { initForm(); initFilters(); show('add'); } else { drawAreas(); drawChips(); initFilters(); render(); }
   }
   function load() {
     var at = writes, by = code;
@@ -350,11 +350,15 @@ nav button[aria-current=page]{background:var(--card);box-shadow:0 0 0 1px var(--
     chips('status', D.lists.tinhtrang.map(pair));
     $('#swOther').hidden = pick.software !== OTHER;
   }
-  function initForm() {
-    var by = byProvince();
+  function drawAreas() {
+    var by = byProvince(), cur = form.area.value;
     form.area.innerHTML = '<option value="">Chọn khu vực</option>' + Object.keys(by).map(function (p) {
       return '<optgroup label="' + esc(p) + '">' + by[p].map(function (a) { return '<option>' + esc(a) + '</option>'; }).join('') + '</optgroup>';
     }).join('');
+    form.area.value = cur;
+  }
+  function initForm() {
+    drawAreas();
     form.area.value = remember('bdtt_area') || '';
     form.street.value = remember('bdtt_street') || '';
     picking = !(form.area.value && form.street.value);
