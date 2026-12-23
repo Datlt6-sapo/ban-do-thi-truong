@@ -84,6 +84,8 @@ textarea{min-height:64px;resize:vertical;display:block}
 dialog{border:0;padding:14px 14px calc(14px + env(safe-area-inset-bottom));width:100%;max-width:none;margin:auto 0 0;max-height:88dvh;border-radius:18px 18px 0 0;color:var(--ink);background:var(--card)}
 dialog::backdrop{background:rgba(15,20,55,.5)}
 dialog .head{margin-bottom:10px}
+.gh{display:flex;justify-content:space-between;font-weight:600;padding:10px 0 4px}
+.gh:first-of-type{padding-top:0}
 .tabs{display:flex;gap:4px;background:var(--bg);border-radius:12px;padding:4px;margin-bottom:12px}
 .tabs button{flex:1 1 auto;min-height:44px;border:0;border-radius:9px;background:none;font-size:14px;font-weight:600;color:var(--muted);padding:0 4px;white-space:nowrap}
 .tabs button[aria-pressed=true]{background:#fff;color:var(--blue-d);box-shadow:0 1px 3px rgba(15,20,55,.18)}
@@ -98,7 +100,7 @@ details[open]>summary.more::before{content:'–'}
 
 .filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px}
 .filters>*{flex:1 1 0;min-width:0}
-.filters.three>.pickbtn{flex-basis:100%}
+.filters.three>[data-for=filter]{flex-basis:100%}
 .quick{flex-wrap:nowrap;overflow-x:auto;margin:0 -12px 10px;padding:2px 12px;scrollbar-width:none}
 .quick::-webkit-scrollbar{display:none}
 .quick button{flex:none;min-height:40px}
@@ -152,7 +154,7 @@ nav button[aria-current=page]{background:var(--card);box-shadow:0 0 0 1px var(--
 .savebar{position:static}
 #v-list{max-width:760px}
 .keys{grid-template-columns:repeat(4,auto)}
-.filters.three>.pickbtn{flex-basis:0}
+.filters.three>[data-for=filter]{flex-basis:0}
 dialog{margin:auto;border-radius:16px;max-width:520px}
 #mapBox{height:calc(100dvh - 270px)}
 }
@@ -205,7 +207,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
       <div class="card">
         <div id="editBar" class="msg warn" hidden></div>
         <label class="f" data-need="name"><span class="lbl">Tên quán</span><input name="name" autocomplete="off" maxlength="120" enterkeyhint="done"></label>
-        <div class="f" data-need="type"><div class="lbl" id="l-type">Ngành</div><div class="chips" data-chip="type" role="group" aria-labelledby="l-type"></div></div>
+        <div class="f" data-need="type"><div class="lbl" id="l-type">Ngành</div><div class="tabs" id="typeTabs" style="margin-bottom:8px"></div><div class="chips" data-chip="type" role="group" aria-labelledby="l-type"></div></div>
         <div class="f" data-need="software" style="margin-bottom:4px"><div class="lbl" id="l-sw">Đang dùng phần mềm</div><div class="chips" data-chip="software" role="group" aria-labelledby="l-sw"></div>
           <input id="swOther" aria-label="Tên phần mềm" placeholder="Tên phần mềm" maxlength="40" style="margin-top:8px" hidden></div>
         <details id="more"><summary class="more">SĐT, hạn phần mềm, ghi chú</summary>
@@ -229,7 +231,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
 
   <div id="filterBar" hidden>
     <div class="filters">
-      <input type="hidden" id="fArea"><button type="button" class="pickbtn" data-act="openAreas" data-for="filter"><span id="fAreaName"></span></button><select id="fStreet" aria-label="Tuyến đường"></select><select id="fType" aria-label="Ngành"></select>
+      <input type="hidden" id="fArea"><button type="button" class="pickbtn" data-act="openAreas" data-for="filter"><span id="fAreaName"></span></button><select id="fStreet" aria-label="Tuyến đường"></select><input type="hidden" id="fType"><button type="button" class="pickbtn" data-act="openAreas" data-for="type"><span id="fTypeName"></span></button>
     </div>
   </div>
 
@@ -255,7 +257,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
 (function () {
   var $ = function (s) { return document.querySelector(s); };
   var D = null, tab = 'add', form = $('#form'), limit = 40, openGroup = '', openShop = '', sortBy = 'total', quick = '', saving = false;
-  var pick = {}, allTypes = false, picking = false, shopId = '', editing = null, gps = null, gpsRun = 0, map = null, layer = null;
+  var pick = {}, allTypes = false, typeG = '', picking = false, shopId = '', editing = null, gps = null, gpsRun = 0, map = null, layer = null;
   var code = remember('bdtt_code') || '', gpsAuto = remember('bdtt_gps') === '1';
   var API = 'https://script.google.com/macros/s/AKfycbyv5XsoSNPr2NumCROFMxvHvvucFy36kqoVjF8uY7YZOs8slR1f4Xn4KrCRT-qbhdxq/exec';
   var writes = 0; // tăng mỗi lần lưu, để bản tải nền cũ không đè lên quán vừa lưu
@@ -339,7 +341,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     ['nav', '#reload', '#menu', '#filterBar', '#v-add', '#v-stats', '#v-map', '#v-list'].forEach(function (x) { $(x).hidden = true; });
     ['#v-stats', '#listBox', '#onStreet', '#route', '#recent', '#streetList'].forEach(function (x) { $(x).innerHTML = ''; });
     if (layer) layer.clearLayers();
-    $('#menu').open = false; form.reset(); form.area.value = ''; $('#fArea').value = ''; $('#login').reset(); askCode();
+    $('#menu').open = false; form.reset(); form.area.value = ''; $('#fArea').value = ''; $('#fType').value = ''; $('#login').reset(); askCode();
   }
   function askCode(msg) {
     $('#loading').hidden = true; $('#login').hidden = false;
@@ -360,10 +362,18 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
       return '<button type="button" aria-pressed="' + (pick[name] === v[0]) + '" data-v="' + esc(v[0]) + '">' + esc(v[1]) + '</button>';
     }).join('') + (extra || '');
   }
+  // Nhóm ngành lấy từ cột Nhóm trong trang DanhMuc (máy chủ trả về chữ thường).
+  function typeOf(v) { return D.lists.nganh.filter(function (x) { return x.v === v; })[0]; }
+  function groupOf(v) { var t = typeOf(v); return t ? t.g : ''; }
+  function groupName(g) { return g === 'fnb' ? 'FnB' : g ? g.charAt(0).toUpperCase() + g.slice(1) : 'Khác'; }
+  function typeGroups() { var by = {}; D.lists.nganh.forEach(function (x) { (by[x.g] = by[x.g] || []).push(x); }); return by; }
   function drawChips() {
-    var pair = function (x) { return [x.v, x.v]; }, types = D.lists.nganh;
-    var few = allTypes ? types : types.filter(function (x, i) { return i < TOP_TYPES || x.v === pick.type; });
-    chips('type', few.map(pair), few.length < types.length ? '<button type="button" class="more" data-act="allTypes">Ngành khác</button>' : '');
+    var pair = function (x) { return [x.v, x.v]; }, by = typeGroups(), names = Object.keys(by), known = pick.type && typeOf(pick.type);
+    typeG = known ? known.g : by[typeG] ? typeG : by[remember('bdtt_nhom')] ? remember('bdtt_nhom') : names[0];
+    var types = by[typeG] || [], few = allTypes ? types : types.filter(function (x, i) { return i < TOP_TYPES || x.v === pick.type; });
+    $('#typeTabs').innerHTML = names.map(function (g) { return '<button type="button" data-act="typeTab" data-v="' + esc(g) + '" aria-pressed="' + (g === typeG) + '">' + esc(groupName(g)) + '</button>'; }).join('');
+    // Ngành cũ đã bị bỏ khỏi danh mục vẫn hiện khi sửa quán.
+    chips('type', (pick.type && !known ? [{ v: pick.type }] : []).concat(few).map(pair), few.length < types.length ? '<button type="button" class="more" data-act="allTypes">Thêm ngành</button>' : '');
     chips('software', D.lists.phanmem.map(pair).concat([[OTHER, 'Khác']]));
     chips('size', D.lists.quymo.map(pair));
     chips('status', D.lists.tinhtrang.map(pair));
@@ -376,19 +386,25 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
   var sheetFor = 'form', sheetProvince = '';
   function openAreas(b) {
     sheetFor = b.dataset.for;
+    $('#areasTitle').textContent = sheetFor === 'type' ? 'Chọn ngành' : 'Chọn khu vực';
+    if (sheetFor === 'type') { var t = $('#fType').value; sheetProvince = t.slice(0, 2) === 'g:' ? t.slice(2) : t ? groupOf(t) : remember('bdtt_nhom'); drawSheet(); return $('#areas').showModal(); }
     var cur = sheetFor === 'form' ? form.area.value : $('#fArea').value;
     sheetProvince = (cur.slice(0, 2) === 'p:' ? cur.slice(2) : provinceOf(cur)) || remember('bdtt_tinh') || '';
     drawSheet(); $('#areas').showModal();
   }
   function drawSheet() {
-    var by = byProvince(), names = Object.keys(by), filter = sheetFor === 'filter', cur = filter ? $('#fArea').value : form.area.value;
+    var type = sheetFor === 'type', by = byProvince(), filter = sheetFor !== 'form', cur = type ? $('#fType').value : filter ? $('#fArea').value : form.area.value;
+    if (type) { by = typeGroups(); Object.keys(by).forEach(function (g) { by[g] = by[g].map(function (x) { return x.v; }); }); }
+    var names = Object.keys(by), label = type ? groupName : String;
     if (!by[sheetProvince]) sheetProvince = names[0] || '';
-    $('#areaTabs').innerHTML = names.map(function (p) { return '<button type="button" data-act="sheetTab" data-v="' + esc(p) + '" aria-pressed="' + (p === sheetProvince) + '">' + esc(p) + '</button>'; }).join('');
+    $('#areaTabs').innerHTML = names.map(function (p) { return '<button type="button" data-act="sheetTab" data-v="' + esc(p) + '" aria-pressed="' + (p === sheetProvince) + '">' + esc(label(p)) + '</button>'; }).join('');
     var btn = function (v, t, wide) { return '<button type="button" data-act="takeArea" data-v="' + esc(v) + '"' + (wide ? ' class="wide"' : '') + ' aria-pressed="' + (v === cur) + '">' + esc(t) + '</button>'; };
-    $('#areaGrid').innerHTML = (filter ? btn('p:' + sheetProvince, 'Cả ' + sheetProvince, true) : '') + (by[sheetProvince] || []).map(function (a) { return btn(a, a); }).join('') + (filter ? btn('', 'Mọi khu vực', true) : '');
+    $('#areaGrid').innerHTML = (filter ? btn((type ? 'g:' : 'p:') + sheetProvince, 'Cả ' + label(sheetProvince), true) : '') + (by[sheetProvince] || []).map(function (a) { return btn(a, a); }).join('') + (filter ? btn('', type ? 'Mọi ngành' : 'Mọi khu vực', true) : '');
   }
   function takeArea(v) {
-    $('#areas').close(); remember('bdtt_tinh', sheetProvince);
+    $('#areas').close();
+    if (sheetFor === 'type') { $('#fType').value = v; openGroup = ''; limit = 40; initFilters(); return render(); }
+    remember('bdtt_tinh', sheetProvince);
     if (sheetFor === 'filter') { $('#fArea').value = v; $('#fStreet').value = ''; openGroup = ''; limit = 40; initFilters(); return render(); }
     if (form.area.value !== v && !editing) form.street.value = '';
     form.area.value = v; complain(); renderAdd();
@@ -511,13 +527,14 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     var one = A && A.slice(0, 2) !== 'p:';
     options($('#fStreet'), 'Mọi tuyến', one ? countBy(D.shops.filter(function (s) { return s.area === A; }), function (s) { return s.street; }).map(function (x) { return x[0]; }).sort() : [], S);
     $('#fStreet').hidden = !one; $('.filters').classList.toggle('three', !!one);
-    options($('#fType'), 'Mọi ngành', D.lists.nganh.map(function (x) { return x.v; }), T);
+    if (T && !(T.slice(0, 2) === 'g:' ? typeGroups()[T.slice(2)] : typeOf(T))) $('#fType').value = T = '';
+    $('#fTypeName').textContent = !T ? 'Mọi ngành' : T.slice(0, 2) === 'g:' ? 'Cả ' + groupName(T.slice(2)) : T;
   }
   function inPlace(s) {
     var A = $('#fArea').value, S = $('#fStreet').value;
     return (!A || (A.slice(0, 2) === 'p:' ? s.province === A.slice(2) : s.area === A)) && (!S || s.street === S);
   }
-  function filtered() { var T = $('#fType').value; return D.shops.filter(function (s) { return inPlace(s) && (!T || s.type === T); }); }
+  function filtered() { var T = $('#fType').value; return D.shops.filter(function (s) { return inPlace(s) && (!T || (T.slice(0, 2) === 'g:' ? groupOf(s.type) === T.slice(2) : s.type === T)); }); }
 
   // ---- Danh sách ----
   function newest(l) { return l.slice().sort(function (a, b) { return a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0; }); }
@@ -553,12 +570,17 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     var groups = {}; L.forEach(function (s) { var k = streets ? s.street : s.area; (groups[k] = groups[k] || []).push(s); });
     var free = function (l) { return l.filter(function (s) { return group(s.software) === 'chua'; }).length; };
     var keys = Object.keys(groups).sort(function (a, b) { return (sortBy === 'chua' && free(groups[b]) - free(groups[a])) || groups[b].length - groups[a].length; });
-    var bars = function (f, color) { var c = countBy(L, f); return c.map(function (x) { return '<div class="hb"><span>' + esc(x[0]) + '</span><span><i style="width:' + (x[1] * 100 / c[0][1]) + '%;background:var(--g-' + color(x[0]) + ')"></i></span><span>' + x[1] + ' (' + pct(x[1], n) + ')</span></div>'; }).join(''); };
+    var bars = function (f, color, list, top) { var c = countBy(list || L, f); return c.map(function (x) { return '<div class="hb"><span>' + esc(x[0]) + '</span><span><i style="width:' + (x[1] * 100 / (top || c[0][1])) + '%;background:var(--g-' + color(x[0]) + ')"></i></span><span>' + x[1] + ' (' + pct(x[1], n) + ')</span></div>'; }).join(''); };
+    var typeName = function (s) { return s.type; }, topType = countBy(L, typeName)[0][1];
+    var typeBars = countBy(L, function (s) { return groupOf(s.type); }).map(function (g) {
+      return '<div class="gh"><span>' + esc(groupName(g[0])) + '</span><span>' + g[1] + ' (' + pct(g[1], n) + ')</span></div>' +
+        bars(typeName, function () { return 'nganh'; }, L.filter(function (s) { return groupOf(s.type) === g[0]; }), topType);
+    }).join('');
     box.innerHTML = back + '<div class="card"><div class="big"><b>' + n + '</b><span>quán, đã đi hết ' + done + '/' + sts.length + ' tuyến</span></div>' + stack(L) +
       '<div class="keys">' + split(L).map(function (g) { return '<span>' + dot(g[0]) + g[1] + '<b>' + g[2] + ' (' + pct(g[2], n) + ')</b></span>'; }).join('') + '</div></div>' +
       '<div class="cols"><div class="card"><div class="head"><h2>' + (streets ? 'Từng tuyến' : 'Từng khu vực') + '</h2><select id="sortBy" aria-label="Sắp xếp"><option value="total">Nhiều quán</option><option value="chua"' + (sortBy === 'chua' ? ' selected' : '') + '>Nhiều quán chưa dùng</option></select></div>' +
       keys.map(function (k) { return groupRow(k, groups[k], streets); }).join('') + '</div>' +
-      '<div><div class="card"><h2>Phần mềm</h2>' + bars(function (s) { return s.software; }, group) + '</div><div class="card"><h2>Ngành</h2>' + bars(function (s) { return s.type; }, function () { return 'nganh'; }) + '</div></div></div>';
+      '<div><div class="card"><h2>Phần mềm</h2>' + bars(function (s) { return s.software; }, group) + '</div><div class="card"><h2>Ngành</h2>' + typeBars + '</div></div></div>';
   }
   function groupRow(k, l, street) {
     var open = street && openGroup === k, st = street && D.streets.filter(function (s) { return s.area === l[0].area && s.street === k; })[0];
@@ -614,6 +636,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     gps: function () { locate(false); },
     force: function () { save(true); },
     allTypes: function () { allTypes = true; drawChips(); },
+    typeTab: function (b) { if (typeG === b.dataset.v) return; typeG = b.dataset.v; remember('bdtt_nhom', typeG); pick.type = ''; allTypes = false; drawChips(); },
     pickStreet: function () { picking = true; if (!editing) form.street.value = ''; renderAdd(); },
     openAreas: openAreas,
     closeAreas: function () { $('#areas').close(); },
@@ -676,7 +699,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
   });
   document.addEventListener('change', function (e) {
     if (e.target.id === 'sortBy') { sortBy = e.target.value; return renderStats(); }
-    if (/^f(Street|Type)$/.test(e.target.id)) { openGroup = ''; limit = 40; initFilters(); render(); }
+    if (e.target.id === 'fStreet') { openGroup = ''; limit = 40; initFilters(); render(); }
   });
   $('#q').addEventListener('input', renderList);
   // Đang gõ thì ẩn thanh dưới cho rộng chỗ. Hiện lại chậm một nhịp để nút Lưu không nhảy khỏi ngón tay.
