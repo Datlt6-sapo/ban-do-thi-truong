@@ -170,11 +170,21 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
 #mapBox{height:calc(100dvh - 270px)}
 }
 @media(prefers-reduced-motion:reduce){.ico.busy svg{animation:none}}
+.photo{display:flex;align-items:center;gap:10px;margin-bottom:14px}
+.photo .btn{width:auto;flex:none;display:flex;align-items:center;gap:7px;font-size:15px;padding:0 13px}
+.photo .see{border:0;background:none;padding:0;flex:none;line-height:0}
+.photo .see img{width:76px;height:56px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+.sign{display:block;width:100%;border:0;padding:0;background:var(--bg);border-radius:10px;margin:0 0 8px;min-height:44px;color:var(--muted);font-size:14px;overflow:hidden}
+.sign img{display:block;width:100%;max-height:240px;object-fit:cover}
+#photoBox{max-width:min(100vw,900px);margin:auto;padding:0;border-radius:0;background:#000;max-height:100dvh}
+#photoBox img{display:block;width:100%;max-height:100dvh;object-fit:contain}
+#photoBox .btn{position:fixed;top:calc(12px + env(safe-area-inset-top));right:12px;width:auto;padding:0 16px}
 </style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
 <symbol id="i-add" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-cam" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.500"/></symbol>
 <symbol id="i-stats" viewBox="0 0 24 24"><path d="M5 20V11M12 20V4M19 20v-6"/></symbol>
 <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 21s7-6.2 7-11.5A7 7 0 0 0 5 9.500C5 14.800 12 21 12 21z"/><circle cx="12" cy="9.500" r="2.500"/></symbol>
 <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.500 6h.01M4.500 12h.01M4.500 18h.01"/></symbol>
@@ -203,6 +213,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
   </form>
 
   <section id="v-add" hidden>
+    <div id="photoWait"></div>
     <form id="form" novalidate>
       <div class="card">
         <div class="route" id="route"></div>
@@ -218,6 +229,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
       <div class="card">
         <div id="editBar" class="msg warn" hidden></div>
         <label class="f" data-need="name"><span class="lbl">Tên quán</span><input name="name" autocomplete="off" maxlength="120" enterkeyhint="done"></label>
+        <div class="photo" id="photo"></div><input type="file" id="camIn" accept="image/*" capture="environment" hidden><input type="file" id="picIn" accept="image/*" hidden>
         <div class="f" data-need="type"><div class="lbl" id="l-type">Ngành</div><div class="tabs" id="typeTabs" style="margin-bottom:8px"></div><div class="chips" data-chip="type" role="group" aria-labelledby="l-type"></div></div>
         <div class="f" data-need="software" style="margin-bottom:4px"><div class="lbl" id="l-sw">Đang dùng phần mềm</div><div class="chips" data-chip="software" role="group" aria-labelledby="l-sw"></div>
           <input id="swOther" aria-label="Tên phần mềm" placeholder="Tên phần mềm" maxlength="40" style="margin-top:8px" hidden></div>
@@ -263,6 +275,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
   <div class="head"><h2 id="areasTitle">Chọn khu vực</h2><button type="button" class="link" data-act="closeAreas">Đóng</button></div>
   <div class="tabs" id="areaTabs"></div><input id="areaQ" type="search" placeholder="Tìm phường, xã" aria-label="Tìm phường, xã" autocomplete="off" style="margin-bottom:10px"><div class="grid" id="areaGrid"></div>
 </dialog>
+<dialog id="photoBox" aria-label="Ảnh bảng hiệu"><img alt="Ảnh bảng hiệu"><button type="button" class="btn" data-act="closePhoto">Đóng</button></dialog>
 <div id="toast" role="status" hidden></div>
 
 <script>
@@ -293,7 +306,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
         return new Promise(function (ok) { setTimeout(ok, left === 2 ? 600 : 2000); }).then(function () { return send(left - 1); });
       });
     }
-    return send(2).then(function (r) { if (r.err) throw new Error(r.err); if (fn !== 'apiLoad') writes++; return r.ok; });
+    return send(2).then(function (r) { if (r.err) throw new Error(r.err); if (!/^api(Load|Photo)$/.test(fn)) writes++; return r.ok; });
   }
   function persist() { remember('bdtt_data', D ? JSON.stringify(D) : ''); }
   function badCode(e) { return /SAI_MA/.test(String(e && e.message || e)); }
@@ -327,6 +340,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     $('#meName').textContent = d.me.name;
     $('#sheetLink').hidden = !d.sheetUrl; if (d.sheetUrl) $('#sheetLink').href = d.sheetUrl;
     if (first) { initForm(); initFilters(); show('add'); } else { dropGoneArea(); drawChips(); initFilters(); render(); }
+    sendPhotos();
   }
   function load() {
     var at = writes, by = code;
@@ -460,9 +474,9 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     var keep = pick.type;
     ['name', 'houseNo', 'phone', 'expiry', 'note'].forEach(function (n) { form.elements[n].value = ''; });
     $('#swOther').value = '';
-    pick = { type: keep || '' }; shopId = newId(); editing = null; gps = null; gpsRun++; allTypes = false;
+    pick = { type: keep || '' }; shopId = newId(); editing = null; gps = null; gpsRun++; allTypes = false; photo = undefined;
     $('#editBar').hidden = true; $('#saveBtn').textContent = 'Lưu quán'; $('#more').open = false;
-    complain(); drawChips(); drawGps(); $('#wardMsg').innerHTML = '';
+    complain(); drawChips(); drawGps(); drawPhoto(); $('#wardMsg').innerHTML = '';
   }
   function startEdit(id) {
     var s = D.shops.filter(function (x) { return x.id === id; })[0];
@@ -474,10 +488,11 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     var known = D.lists.phanmem.some(function (x) { return x.v === s.software; });
     pick = { type: s.type, software: known ? s.software : OTHER, size: s.size, status: s.status };
     if (!known) $('#swOther').value = s.software;
+    if (s.photo && !photoCache[s.photo] && !waitingFor(s.id)) loadPhoto(s);
     if (s.lat !== '') { gps = { lat: +s.lat, lng: +s.lng }; checkWard(0); }
     $('#editBar').innerHTML = 'Đang sửa ' + esc(s.name) + '. <button type="button" class="link" data-act="cancelEdit" style="min-height:0">Bỏ sửa</button>';
     $('#editBar').hidden = false; $('#saveBtn').textContent = 'Lưu thay đổi'; $('#more').open = true;
-    drawChips(); drawGps(); show('add'); window.scrollTo(0, 0);
+    drawChips(); drawGps(); drawPhoto(); show('add'); window.scrollTo(0, 0);
   }
   function drawGps(t) {
     $('#gpsBtn').innerHTML = '<svg class="i"><use href="#i-pin"/></svg>' + (t || (gps ? 'Đã ghim' : 'Ghim vị trí'));
@@ -497,6 +512,89 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
       if (run !== gpsRun) return;
       drawGps(); if (!quiet) toast(e.code === 1 ? 'Cho phép trình duyệt dùng vị trí rồi bấm lại.' : 'Chưa ghim được. Vẫn lưu quán được.');
     }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 5000 });
+  }
+  // ---- Ảnh bảng hiệu ----
+  // photo: undefined là không đổi, '' là bỏ ảnh, còn lại là ảnh mới (JPEG base64).
+  // Quán lưu trước, ảnh gửi ngầm sau. Ảnh chưa gửi được nằm trong máy, tự gửi lại khi mở app hoặc có mạng.
+  var photo, photoBusy = false, photoCache = {}, waiting = [], sending = false, sendErr = '';
+  try { waiting = JSON.parse(remember('bdtt_anh') || '[]') || []; } catch (e) {}
+  function src(b64) { return 'data:image/jpeg;base64,' + b64; }
+  function myWaiting() { return waiting.filter(function (w) { return D && w.by === D.me.name; }); }
+  function waitingFor(id) { return waiting.filter(function (w) { return w.id === id; })[0]; }
+  function drawPhoto() {
+    var w = editing && waitingFor(editing.id), had = editing && (w ? w.data : editing.photo), now = photo === undefined ? had : photo;
+    var data = photo || (photo === undefined && (w ? w.data : had && photoCache[had]));
+    $('#photo').innerHTML = photoBusy ? '<span class="muted">Đang xử lý ảnh…</span>' :
+      (data ? '<button type="button" class="see" data-act="seePhoto" aria-label="Xem ảnh"><img alt="" src="' + src(data) + '"></button>' : '') +
+      '<button type="button" class="btn sec" data-act="snap"><svg class="i"><use href="#i-cam"/></svg>' + (now ? 'Chụp lại' : 'Chụp bảng hiệu') + '</button>' +
+      '<button type="button" class="link" data-act="' + (now ? 'dropPhoto">Bỏ ảnh' : 'choosePhoto">Chọn ảnh') + '</button>';
+  }
+  // Thu ảnh còn tối đa 1280 px, khoảng 100 đến 300 KB. Vẽ lại cũng bỏ luôn vị trí và thông tin máy gắn trong ảnh.
+  function shrink(file) {
+    return new Promise(function (ok, no) {
+      var url = URL.createObjectURL(file), im = new Image();
+      im.onerror = function () { URL.revokeObjectURL(url); no(); };
+      im.onload = function () {
+        var k = Math.min(1, 1280 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas'), q = .75, out;
+        c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+        var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+        do { out = c.toDataURL('image/jpeg', q); q -= .15; } while (out.length > 450000 && q > .2);
+        URL.revokeObjectURL(url); ok(out.split(',')[1]);
+      };
+      im.src = url;
+    });
+  }
+  function takePhoto(input) {
+    var f = input.files[0], id = shopId; input.value = '';
+    if (!f) return;
+    photoBusy = true; drawPhoto();
+    shrink(f).then(function (b) {
+      if (id === shopId) photo = b;
+      else if (D && D.shops.some(function (s) { return s.id === id; })) queuePhoto(id, b); // đã bấm Lưu trong lúc xử lý ảnh
+    }, function () { toast('Không đọc được ảnh này. Chụp lại giúp nhé.'); }).then(function () { photoBusy = false; drawPhoto(); });
+  }
+  function keepWaiting() {
+    try { localStorage.setItem('bdtt_anh', JSON.stringify(waiting)); return true; } catch (e) { return false; }
+  }
+  function queuePhoto(id, data) {
+    waiting = waiting.filter(function (w) { return w.id !== id; });
+    waiting.push({ id: id, data: data, by: D.me.name });
+    if (!keepWaiting()) toast('Máy gần đầy bộ nhớ. Đừng đóng app khi ảnh chưa gửi xong.');
+    sendPhotos();
+  }
+  function sendPhotos() {
+    var w = myWaiting()[0];
+    if (sending || !w) return drawWait();
+    sending = true; sendErr = ''; drawWait();
+    var by = code, done = function () { waiting = waiting.filter(function (x) { return x !== w; }); keepWaiting(); };
+    call('apiSavePhoto', w.id, w.data).then(function (r) {
+      done(); if (w.data) photoCache[r.photo] = w.data;
+      if (D) { D.shops.forEach(function (s) { if (s.id === w.id) s.photo = r.photo; }); persist(); if (tab === 'list' || !picking) render(); }
+    }).catch(function (e) {
+      // Quán đã xoá, không có quyền, ảnh hỏng: gửi lại cũng vô ích nên bỏ. Lỗi khác thì giữ lại.
+      if (/Không tìm thấy|do mình nhập|Ảnh /.test(errText(e))) { done(); toast('Không lưu được ảnh. ' + errText(e)); }
+      else sendErr = by === code ? errText(e) : '';
+    }).then(function () { sending = false; if (sendErr) drawWait(); else sendPhotos(); });
+  }
+  function drawWait() {
+    var n = myWaiting().length;
+    $('#photoWait').innerHTML = !n ? '' : sending ? '<p class="muted" style="margin:0 0 10px">Đang gửi ' + n + ' ảnh…</p>' :
+      '<div class="msg warn">' + n + ' ảnh chưa gửi được, đang giữ trong máy. <button type="button" class="link" data-act="sendPhotos" style="min-height:0">Gửi lại</button></div>';
+  }
+  // Ảnh trong danh sách: chỉ tải khi mở quán đó ra.
+  function signBox(s) {
+    var w = waitingFor(s.id), data = w ? w.data : s.photo && photoCache[s.photo];
+    if (w ? !w.data : !s.photo) return '';
+    if (!data) loadPhoto(s);
+    return '<button type="button" class="sign" data-act="seePhoto" data-id="' + esc(s.id) + '">' + (data ? '<img alt="Bảng hiệu ' + esc(s.name) + '" src="' + src(data) + '">' : 'Đang tải ảnh…') + '</button>';
+  }
+  function loadPhoto(s) {
+    var k = s.photo; if (loadPhoto[k]) return; loadPhoto[k] = true;
+    call('apiPhoto', s.id).then(function (r) { photoCache[r.photo] = r.data; return ''; }, errText).then(function (err) {
+      loadPhoto[k] = false;
+      document.querySelectorAll('.sign').forEach(function (b) { if (b.dataset.id === s.id) { if (err) b.textContent = err; else b.innerHTML = '<img alt="Bảng hiệu ' + esc(s.name) + '" src="' + src(photoCache[k] || '') + '">'; } });
+      if (!err && editing && editing.id === s.id) drawPhoto();
+    });
   }
   // ---- Phường xã theo vị trí ----
   function wardAt(B, y, x) {
@@ -613,6 +711,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
       persist();
       form.street.value = r.shop.street; picking = false;
       remember('bdtt_area', r.shop.area); remember('bdtt_street', r.shop.street);
+      if (photo !== undefined) queuePhoto(r.shop.id, photo);
       toast('Đã lưu ' + r.shop.name); resetForm(); initFilters(); renderAdd(); window.scrollTo(0, 0);
     }).catch(function (e) {
       btn.textContent = label; complain('', 'Chưa lưu được. ' + errText(e));
@@ -646,7 +745,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     var rows = !open ? [] : [['SĐT', s.phone], ['Hết hạn', s.expiry && monthVi(s.expiry)], ['Tình trạng', s.status], ['Quy mô', s.size], ['Ghi chú', s.note], ['Cập nhật', dayVi(s.updatedAt) + ', ' + s.by]].filter(function (r) { return r[1]; });
     return '<div class="item"><button type="button" data-act="shop" data-id="' + esc(s.id) + '" aria-expanded="' + open + '"><span class="row1"><span>' + esc(s.name) + '</span><span>' + dot(group(s.software)) + esc(s.software) + '</span></span>' +
       '<p>' + esc(here ? [s.type, s.houseNo && 'số ' + s.houseNo].filter(Boolean).join(', ') : [s.type, addr, s.area].join(', ')) + (expiring(s) ? ', <strong>hết hạn ' + monthVi(s.expiry) + '</strong>' : '') + '</p></button>' +
-      (!open ? '' : '<div class="open"><dl>' + rows.map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('') + '</dl><div class="act">' +
+      (!open ? '' : '<div class="open">' + signBox(s) + '<dl>' + rows.map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('') + '</dl><div class="act">' +
         (s.edit && s.phone ? '<a class="link" href="tel:' + esc(s.phone) + '">Gọi</a>' : '') +
         (s.lat !== '' ? '<a class="link" target="_blank" rel="noopener" href="' + dirUrl(s) + '">Chỉ đường</a>' : '') +
         (s.edit ? '<button type="button" class="link" data-act="edit" data-id="' + esc(s.id) + '">Sửa</button><button type="button" class="link danger" data-act="del" data-id="' + esc(s.id) + '">Xoá</button>' : '') + '</div></div>') + '</div>';
@@ -808,6 +907,12 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
   var acts = {
     logout: logout,
     reload: function () { if (!code) return askCode(); load().then(function (ok) { if (ok) toast('Đã cập nhật'); }); },
+    snap: function () { $('#camIn').click(); },
+    choosePhoto: function () { $('#picIn').click(); },
+    dropPhoto: function () { photo = editing && (editing.photo || waitingFor(editing.id)) ? '' : undefined; drawPhoto(); },
+    seePhoto: function (b) { var im = b.querySelector('img'); if (!im) return; $('#photoBox img').src = im.src; $('#photoBox').showModal(); },
+    closePhoto: function () { $('#photoBox').close(); },
+    sendPhotos: sendPhotos,
     gps: function () { locate(false); },
     force: function () { save(true); },
     allTypes: function () { allTypes = true; drawChips(); },
@@ -880,6 +985,9 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     if (e.target.id === 'sortBy') { sortBy = e.target.value; return renderStats(); }
     if (e.target.id === 'fStreet') { openGroup = ''; limit = 40; initFilters(); render(); }
   });
+  ['#camIn', '#picIn'].forEach(function (x) { $(x).addEventListener('change', function (e) { e.stopPropagation(); takePhoto(this); }); });
+  $('#photoBox').addEventListener('click', function (e) { if (e.target === this || e.target.tagName === 'IMG') this.close(); });
+  window.addEventListener('online', function () { if (D) sendPhotos(); });
   $('#q').addEventListener('input', renderList);
   $('#areaQ').addEventListener('input', drawSheet);
   // Đang gõ thì ẩn thanh dưới cho rộng chỗ. Hiện lại chậm một nhịp để nút Lưu không nhảy khỏi ngón tay.
