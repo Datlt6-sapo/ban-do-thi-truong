@@ -91,6 +91,12 @@ dialog .head{margin-bottom:10px}
 .tabs button[aria-pressed=true]{background:#fff;color:var(--blue-d);box-shadow:0 1px 3px rgba(15,20,55,.18)}
 .grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .grid button{min-height:46px;border:1px solid var(--edge);border-radius:10px;background:#fff;font-size:15px;font-weight:500;padding:4px;line-height:1.2}
+.grid.tight{gap:6px}
+.grid.tight button{min-height:40px}
+.grid button small{display:block;font-size:12px;font-weight:400;color:var(--muted)}
+.grid p{grid-column:1/-1;margin:0}
+.grid .where{grid-column:1/-1;display:flex;justify-content:space-between;align-items:center;font-weight:600}
+.grid .where button{border:0;min-height:36px;color:var(--blue-d)}
 .grid button.wide{grid-column:1/-1;color:var(--blue-d);font-weight:600}
 .grid button[aria-pressed=true]{background:var(--blue-d);border-color:var(--blue-d);color:#fff}
 summary.more{cursor:pointer;font-weight:600;color:var(--blue-d);display:flex;align-items:center;min-height:44px;list-style:none}
@@ -196,7 +202,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
       <div class="card">
         <div class="route" id="route"></div>
         <div id="picker" hidden>
-          <div class="f" data-need="area"><span class="lbl">Khu vực</span><input type="hidden" name="area"><button type="button" class="pickbtn" data-act="openAreas" data-for="form"><span id="areaName"></span></button></div>
+          <div class="f" data-need="area"><span class="lbl">Phường, xã</span><input type="hidden" name="area"><button type="button" class="pickbtn" data-act="openAreas" data-for="form"><span id="areaName"></span></button></div>
           <label class="f" data-need="street" style="margin-bottom:10px"><span class="lbl">Tuyến đường</span><input name="street" list="streetList" autocomplete="off" placeholder="VD: Lê Duẩn" enterkeyhint="done"></label>
           <datalist id="streetList"></datalist>
           <div class="chips" id="recent"></div>
@@ -249,7 +255,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
 </main>
 <dialog id="areas" aria-labelledby="areasTitle">
   <div class="head"><h2 id="areasTitle">Chọn khu vực</h2><button type="button" class="link" data-act="closeAreas">Đóng</button></div>
-  <div class="tabs" id="areaTabs"></div><div class="grid" id="areaGrid"></div>
+  <div class="tabs" id="areaTabs"></div><input id="areaQ" type="search" placeholder="Tìm phường, xã" aria-label="Tìm phường, xã" autocomplete="off" style="margin-bottom:10px"><div class="grid" id="areaGrid"></div>
 </dialog>
 <div id="toast" role="status" hidden></div>
 
@@ -261,7 +267,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
   var code = remember('bdtt_code') || '', gpsAuto = remember('bdtt_gps') === '1';
   var API = 'https://script.google.com/macros/s/AKfycbyv5XsoSNPr2NumCROFMxvHvvucFy36kqoVjF8uY7YZOs8slR1f4Xn4KrCRT-qbhdxq/exec';
   var writes = 0; // tăng mỗi lần lưu, để bản tải nền cũ không đè lên quán vừa lưu
-  var OTHER = '__khac', TOP_TYPES = 6;
+  var NO_WARD = 'Chưa rõ phường xã', OTHER = '__khac', TOP_TYPES = 6;
   var GROUPS = [['sapo', 'Sapo'], ['doithu', 'Phần mềm khác'], ['chua', 'Chưa dùng'], ['khongro', 'Chưa rõ']];
 
   function esc(v) { return String(v == null ? '' : v).replace(/[&<>"']/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
@@ -294,7 +300,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
   function options(el, first, vals, cur) {
     el.innerHTML = '<option value="">' + first + '</option>' + vals.map(function (v) { return '<option' + (v === cur ? ' selected' : '') + '>' + esc(v) + '</option>'; }).join('');
   }
-  function byProvince() { var m = {}; D.areas.forEach(function (a) { (m[a.province] = m[a.province] || []).push(a.area); }); return m; }
+  function byProvince() { var m = {}; D.areas.forEach(function (a) { var p = m[a.province] = m[a.province] || {}, d = a.old || a.area; (p[d] = p[d] || []).push(a.area); }); return m; }
   function expiring(s) {
     if (!s.expiry) return false;
     var n = D.today.split('-'), e = s.expiry.split('-'), d = (e[0] - n[0]) * 12 + (e[1] - n[1]);
@@ -379,32 +385,58 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     chips('status', D.lists.tinhtrang.map(pair));
     $('#swOther').hidden = pick.software !== OTHER;
   }
-  function provinceOf(area) { var a = D.areas.filter(function (x) { return x.area === area; })[0]; return a ? a.province : ''; }
+  function areaInfo(area) {
+    if (areaInfo.of !== D) { areaInfo.of = D; areaInfo.ix = {}; D.areas.forEach(function (a) { areaInfo.ix[a.area] = a; }); }
+    return areaInfo.ix[area];
+  }
+  function provinceOf(area) { var a = areaInfo(area); return a ? a.province : ''; }
+  function districtOf(area) { var a = areaInfo(area); return a ? a.old || a.area : NO_WARD; } // quán lưu trước khi đổi sang phường, xã
+  function short(area) { return area.replace(/^(Phường|Xã) /, ''); }
   function dropGoneArea() { if (form.area.value && !provinceOf(form.area.value)) form.area.value = ''; }
 
-  // ---- Bảng chọn khu vực: chạm tỉnh rồi chạm huyện, không phải kéo danh sách dài ----
-  var sheetFor = 'form', sheetProvince = '';
+  // ---- Bảng chọn khu vực: chạm tỉnh, huyện cũ rồi phường xã, hoặc gõ tên. Ngành dùng chung bảng này. ----
+  var sheetFor = 'form', sheetProvince = '', sheetDistrict = '';
   function openAreas(b) {
-    sheetFor = b.dataset.for;
-    $('#areasTitle').textContent = sheetFor === 'type' ? 'Chọn ngành' : 'Chọn khu vực';
-    if (sheetFor === 'type') { var t = $('#fType').value; sheetProvince = t.slice(0, 2) === 'g:' ? t.slice(2) : t ? groupOf(t) : remember('bdtt_nhom'); drawSheet(); return $('#areas').showModal(); }
-    var cur = sheetFor === 'form' ? form.area.value : $('#fArea').value;
-    sheetProvince = (cur.slice(0, 2) === 'p:' ? cur.slice(2) : provinceOf(cur)) || remember('bdtt_tinh') || '';
+    sheetFor = b.dataset.for; sheetDistrict = ''; $('#areaQ').value = '';
+    var type = sheetFor === 'type', cur = type ? $('#fType').value : sheetFor === 'form' ? form.area.value : $('#fArea').value;
+    $('#areasTitle').textContent = type ? 'Chọn ngành' : sheetFor === 'form' ? 'Chọn phường, xã' : 'Chọn khu vực';
+    $('#areaQ').hidden = type;
+    if (type) sheetProvince = cur.slice(0, 2) === 'g:' ? cur.slice(2) : cur ? groupOf(cur) : remember('bdtt_nhom');
+    else {
+      sheetProvince = remember('bdtt_tinh') || '';
+      if (cur.slice(0, 2) === 'p:') sheetProvince = cur.slice(2);
+      else { sheetDistrict = cur.slice(0, 2) === 'd:' ? cur.slice(2) : cur ? districtOf(cur) : sheetFor === 'form' ? remember('bdtt_huyen') || '' : ''; }
+      var by = byProvince(), home = Object.keys(by).filter(function (p) { return by[p][sheetDistrict]; })[0];
+      if (home) sheetProvince = home; else sheetDistrict = '';
+    }
     drawSheet(); $('#areas').showModal();
   }
+  function find(v) { return key(v).replace(/['’‘]/g, ''); } // gõ "cu mgar" vẫn ra Cư M'gar
   function drawSheet() {
-    var type = sheetFor === 'type', by = byProvince(), filter = sheetFor !== 'form', cur = type ? $('#fType').value : filter ? $('#fArea').value : form.area.value;
-    if (type) { by = typeGroups(); Object.keys(by).forEach(function (g) { by[g] = by[g].map(function (x) { return x.v; }); }); }
-    var names = Object.keys(by), label = type ? groupName : String;
+    var type = sheetFor === 'type', filter = sheetFor !== 'form', cur = type ? $('#fType').value : filter ? $('#fArea').value : form.area.value;
+    var by = type ? typeGroups() : byProvince(), names = Object.keys(by), q = type ? '' : find($('#areaQ').value), out = '';
     if (!by[sheetProvince]) sheetProvince = names[0] || '';
-    $('#areaTabs').innerHTML = names.map(function (p) { return '<button type="button" data-act="sheetTab" data-v="' + esc(p) + '" aria-pressed="' + (p === sheetProvince) + '">' + esc(label(p)) + '</button>'; }).join('');
-    var btn = function (v, t, wide) { return '<button type="button" data-act="takeArea" data-v="' + esc(v) + '"' + (wide ? ' class="wide"' : '') + ' aria-pressed="' + (v === cur) + '">' + esc(t) + '</button>'; };
-    $('#areaGrid').innerHTML = (filter ? btn((type ? 'g:' : 'p:') + sheetProvince, 'Cả ' + label(sheetProvince), true) : '') + (by[sheetProvince] || []).map(function (a) { return btn(a, a); }).join('') + (filter ? btn('', type ? 'Mọi ngành' : 'Mọi khu vực', true) : '');
+    $('#areaTabs').innerHTML = names.map(function (p) { return '<button type="button" data-act="sheetTab" data-v="' + esc(p) + '" aria-pressed="' + (!q && p === sheetProvince) + '">' + esc(type ? groupName(p) : p) + '</button>'; }).join('');
+    var btn = function (v, t, wide, sub) { return '<button type="button" data-act="takeArea" data-v="' + esc(v) + '"' + (wide ? ' class="wide"' : '') + ' aria-pressed="' + (v === cur) + '">' + esc(t) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</button>'; };
+    if (type) out = btn('g:' + sheetProvince, 'Cả ' + groupName(sheetProvince), true) + by[sheetProvince].map(function (x) { return btn(x.v, x.v); }).join('') + btn('', 'Mọi ngành', true);
+    else if (q) {
+      out = D.areas.filter(function (a) { return find(a.area).indexOf(q) >= 0 || find(a.old).indexOf(q) >= 0; })
+        .sort(function (a, b) { return (find(short(a.area)).indexOf(q) !== 0) - (find(short(b.area)).indexOf(q) !== 0); })
+        .slice(0, 18).map(function (a) { return btn(a.area, short(a.area), false, a.old); }).join('') || '<p class="muted">Không có phường, xã này.</p>';
+    } else if (sheetDistrict) {
+      out = '<div class="where"><span>' + esc(sheetDistrict) + '</span><button type="button" data-act="sheetTab" data-v="' + esc(sheetProvince) + '">‹ Huyện khác</button></div>' +
+        (filter ? btn('d:' + sheetDistrict, 'Cả ' + sheetDistrict, true) : '') + by[sheetProvince][sheetDistrict].map(function (a) { return btn(a, short(a)); }).join('');
+    } else {
+      out = (filter ? btn('p:' + sheetProvince, 'Cả ' + sheetProvince, true) : '<p class="muted">Chọn huyện, thành phố cũ</p>') +
+        Object.keys(by[sheetProvince] || {}).map(function (d) { return '<button type="button" data-act="sheetDistrict" data-v="' + esc(d) + '">' + esc(d) + '</button>'; }).join('') + (filter ? btn('', 'Mọi khu vực', true) : '');
+    }
+    $('#areaGrid').innerHTML = out; $('#areaGrid').classList.toggle('tight', !type && !q && !sheetDistrict);
   }
   function takeArea(v) {
     $('#areas').close();
     if (sheetFor === 'type') { $('#fType').value = v; openGroup = ''; limit = 40; initFilters(); return render(); }
-    remember('bdtt_tinh', sheetProvince);
+    remember('bdtt_tinh', provinceOf(v) || sheetProvince);
+    if (provinceOf(v)) remember('bdtt_huyen', districtOf(v));
     if (sheetFor === 'filter') { $('#fArea').value = v; $('#fStreet').value = ''; openGroup = ''; limit = 40; initFilters(); return render(); }
     if (form.area.value !== v && !editing) form.street.value = '';
     form.area.value = v; complain(); renderAdd();
@@ -429,8 +461,9 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     var s = D.shops.filter(function (x) { return x.id === id; })[0];
     if (!s) return;
     resetForm();
-    editing = s; shopId = s.id; picking = false;
+    editing = s; shopId = s.id;
     ['area', 'street', 'name', 'houseNo', 'phone', 'expiry', 'note'].forEach(function (n) { form.elements[n].value = s[n]; });
+    dropGoneArea(); picking = !form.area.value;
     var known = D.lists.phanmem.some(function (x) { return x.v === s.software; });
     pick = { type: s.type, software: known ? s.software : OTHER, size: s.size, status: s.status };
     if (!known) $('#swOther').value = s.software;
@@ -468,12 +501,12 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     $('#streetList').innerHTML = Object.keys(names).sort().map(function (n) { return '<option value="' + esc(n) + '">'; }).join('');
     $('#picker').hidden = !picking; $('#route').hidden = picking;
     if (picking) {
-      $('#areaName').textContent = c.area ? c.area + ', ' + provinceOf(c.area) : 'Chọn khu vực';
+      $('#areaName').textContent = c.area ? c.area + (short(c.area) === districtOf(c.area) ? '' : ', ' + districtOf(c.area)) : 'Chọn phường, xã';
       // Chưa chọn khu vực: gợi ý tuyến tôi vừa làm. Đã chọn: gợi ý tuyến đang có ở khu vực đó.
-      var seen = {}, rec = newest(D.shops.filter(function (s) { return c.area ? s.area === c.area : s.mine; })).filter(function (s) {
+      var seen = {}, rec = newest(D.shops.filter(function (s) { return c.area ? s.area === c.area : s.mine && provinceOf(s.area); })).filter(function (s) {
         var k = s.area + '|' + s.street; if (seen[k]) return false; return seen[k] = true;
       }).slice(0, c.area ? 6 : 4);
-      $('#recent').innerHTML = rec.map(function (s) { return '<button type="button" data-act="useStreet" data-area="' + esc(s.area) + '" data-street="' + esc(s.street) + '">' + esc(s.street) + (c.area ? '' : ', ' + esc(s.area)) + '</button>'; }).join('');
+      $('#recent').innerHTML = rec.map(function (s) { return '<button type="button" data-act="useStreet" data-area="' + esc(s.area) + '" data-street="' + esc(s.street) + '">' + esc(s.street) + (c.area ? '' : ', ' + esc(short(s.area))) + '</button>'; }).join('');
     } else {
       $('#route').innerHTML = '<div><b>' + esc(c.street) + '</b><span class="muted">' + esc(c.area) + (c.list.length ? ', ' + c.list.length + ' quán' : '') + '</span></div><button type="button" class="btn sec" data-act="pickStreet">Đổi tuyến</button>';
     }
@@ -496,7 +529,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     var sw = pick.software === OTHER ? $('#swOther').value.trim() : pick.software;
     var x = { id: shopId, area: v('area'), street: v('street'), name: v('name'), type: pick.type, software: sw, size: pick.size, status: pick.status,
       houseNo: v('houseNo'), phone: v('phone'), expiry: v('expiry'), note: v('note'), lat: gps ? gps.lat : '', lng: gps ? gps.lng : '' };
-    var miss = [['area', 'Chọn khu vực'], ['street', 'Nhập tuyến đường'], ['name', 'Nhập tên quán'], ['type', 'Chọn ngành'],
+    var miss = [['area', 'Chọn phường, xã'], ['street', 'Nhập tuyến đường'], ['name', 'Nhập tên quán'], ['type', 'Chọn ngành'],
       ['software', pick.software === OTHER ? 'Nhập tên phần mềm' : 'Chọn phần mềm. Chưa hỏi được thì chọn Chưa rõ']].filter(function (m) { return !x[m[0]]; })[0];
     if (miss) return complain(miss[0], miss[1]);
     complain();
@@ -519,12 +552,13 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
   }
   function put(arr, item, same) { for (var i = 0; i < arr.length; i++) if (same(arr[i])) { arr[i] = item; return; } arr.push(item); }
 
-  // ---- Bộ lọc. Ô khu vực nhận cả tỉnh ("p:Gia Lai") lẫn từng huyện. ----
+  // ---- Bộ lọc. Ô khu vực nhận cả tỉnh ("p:Gia Lai"), cả huyện cũ ("d:Pleiku") hoặc một phường xã. ----
+  function inArea(s, A) { return !A || (A.slice(0, 2) === 'p:' ? (provinceOf(s.area) || s.province) === A.slice(2) : A.slice(0, 2) === 'd:' ? districtOf(s.area) === A.slice(2) : s.area === A); }
   function initFilters() {
     var A = $('#fArea').value, S = $('#fStreet').value, T = $('#fType').value;
-    if (A && !(A.slice(0, 2) === 'p:' ? byProvince()[A.slice(2)] : provinceOf(A))) $('#fArea').value = A = '';
-    $('#fAreaName').textContent = !A ? 'Mọi khu vực' : A.slice(0, 2) === 'p:' ? 'Cả ' + A.slice(2) : A;
-    var one = A && A.slice(0, 2) !== 'p:';
+    if (A && !D.areas.concat(D.shops).some(function (x) { return inArea(x, A); })) $('#fArea').value = A = '';
+    $('#fAreaName').textContent = !A ? 'Mọi khu vực' : A.slice(0, 2) === 'p:' || A.slice(0, 2) === 'd:' && A.slice(2) !== NO_WARD ? 'Cả ' + A.slice(2) : A.replace(/^d:/, '');
+    var one = A && !/^[pd]:/.test(A);
     options($('#fStreet'), 'Mọi tuyến', one ? countBy(D.shops.filter(function (s) { return s.area === A; }), function (s) { return s.street; }).map(function (x) { return x[0]; }).sort() : [], S);
     $('#fStreet').hidden = !one; $('.filters').classList.toggle('three', !!one);
     if (T && !(T.slice(0, 2) === 'g:' ? typeGroups()[T.slice(2)] : typeOf(T))) $('#fType').value = T = '';
@@ -532,7 +566,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
   }
   function inPlace(s) {
     var A = $('#fArea').value, S = $('#fStreet').value;
-    return (!A || (A.slice(0, 2) === 'p:' ? s.province === A.slice(2) : s.area === A)) && (!S || s.street === S);
+    return inArea(s, A) && (!S || s.street === S);
   }
   function filtered() { var T = $('#fType').value; return D.shops.filter(function (s) { return inPlace(s) && (!T || (T.slice(0, 2) === 'g:' ? groupOf(s.type) === T.slice(2) : s.type === T)); }); }
 
@@ -563,11 +597,11 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
 
   // ---- Thống kê ----
   function renderStats() {
-    var L = filtered(), n = L.length, box = $('#v-stats'), A = $('#fArea').value, streets = A && A.slice(0, 2) !== 'p:';
-    var back = streets ? '<button class="link" data-act="back">‹ Mọi khu vực</button>' : '';
+    var L = filtered(), n = L.length, box = $('#v-stats'), A = $('#fArea').value, wards = A.slice(0, 2) === 'd:', streets = A && !/^[pd]:/.test(A);
+    var back = streets || wards ? '<button class="link" data-act="back">‹ ' + (wards ? 'Mọi khu vực' : esc(districtOf(A))) + '</button>' : '';
     if (!n) { box.innerHTML = back + '<div class="card"><p class="muted" style="margin:0">Chưa có quán nào ở đây.</p></div>'; return; }
     var sts = D.streets.filter(inPlace), done = sts.filter(function (s) { return s.done; }).length;
-    var groups = {}; L.forEach(function (s) { var k = streets ? s.street : s.area; (groups[k] = groups[k] || []).push(s); });
+    var groups = {}; L.forEach(function (s) { var k = streets ? s.street : wards ? s.area : districtOf(s.area); (groups[k] = groups[k] || []).push(s); });
     var free = function (l) { return l.filter(function (s) { return group(s.software) === 'chua'; }).length; };
     var keys = Object.keys(groups).sort(function (a, b) { return (sortBy === 'chua' && free(groups[b]) - free(groups[a])) || groups[b].length - groups[a].length; });
     var bars = function (f, color, list, top) { var c = countBy(list || L, f); return c.map(function (x) { return '<div class="hb"><span>' + esc(x[0]) + '</span><span><i style="width:' + (x[1] * 100 / (top || c[0][1])) + '%;background:var(--g-' + color(x[0]) + ')"></i></span><span>' + x[1] + ' (' + pct(x[1], n) + ')</span></div>'; }).join(''); };
@@ -578,14 +612,14 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     }).join('');
     box.innerHTML = back + '<div class="card"><div class="big"><b>' + n + '</b><span>quán, đã đi hết ' + done + '/' + sts.length + ' tuyến</span></div>' + stack(L) +
       '<div class="keys">' + split(L).map(function (g) { return '<span>' + dot(g[0]) + g[1] + '<b>' + g[2] + ' (' + pct(g[2], n) + ')</b></span>'; }).join('') + '</div></div>' +
-      '<div class="cols"><div class="card"><div class="head"><h2>' + (streets ? 'Từng tuyến' : 'Từng khu vực') + '</h2><select id="sortBy" aria-label="Sắp xếp"><option value="total">Nhiều quán</option><option value="chua"' + (sortBy === 'chua' ? ' selected' : '') + '>Nhiều quán chưa dùng</option></select></div>' +
-      keys.map(function (k) { return groupRow(k, groups[k], streets); }).join('') + '</div>' +
+      '<div class="cols"><div class="card"><div class="head"><h2>' + (streets ? 'Từng tuyến' : wards ? 'Từng phường, xã' : 'Từng huyện cũ') + '</h2><select id="sortBy" aria-label="Sắp xếp"><option value="total">Nhiều quán</option><option value="chua"' + (sortBy === 'chua' ? ' selected' : '') + '>Nhiều quán chưa dùng</option></select></div>' +
+      keys.map(function (k) { return groupRow(k, groups[k], streets, streets || wards ? '' : 'd:'); }).join('') + '</div>' +
       '<div><div class="card"><h2>Phần mềm</h2>' + bars(function (s) { return s.software; }, group) + '</div><div class="card"><h2>Ngành</h2>' + typeBars + '</div></div></div>';
   }
-  function groupRow(k, l, street) {
+  function groupRow(k, l, street, pre) {
     var open = street && openGroup === k, st = street && D.streets.filter(function (s) { return s.area === l[0].area && s.street === k; })[0];
     var sw = function (x) { return countBy(x, function (s) { return s.software; }); };
-    return '<div class="item"><button data-act="' + (street ? 'open' : 'drill') + '" data-k="' + esc(k) + '"' + (street ? ' aria-expanded="' + open + '"' : '') + '><span class="row1"><span>' + esc(k) + (st && st.done ? '<span class="tag">Đã đi hết</span>' : '') + '</span><span>' + l.length + ' quán' + (street ? '' : ' ›') + '</span></span>' + stack(l) + '<p>' + words(sw(l), 4) + '</p></button>' +
+    return '<div class="item"><button data-act="' + (street ? 'open' : 'drill') + '" data-k="' + esc(pre + k) + '"' + (street ? ' aria-expanded="' + open + '"' : '') + '><span class="row1"><span>' + esc(k) + (st && st.done ? '<span class="tag">Đã đi hết</span>' : '') + '</span><span>' + l.length + ' quán' + (street ? '' : ' ›') + '</span></span>' + stack(l) + '<p>' + words(sw(l), 4) + '</p></button>' +
       (!open ? '' : '<div class="open"><dl>' + countBy(l, function (s) { return s.type; }).map(function (t) { return '<dt><b>' + t[1] + ' ' + esc(t[0].toLowerCase()) + '</b></dt><dd>' + words(sw(l.filter(function (s) { return s.type === t[0]; }))) + '</dd>'; }).join('') + '</dl><button class="link" data-act="drillStreet" data-k="' + esc(k) + '">Xem từng quán</button></div>') + '</div>';
   }
 
@@ -624,7 +658,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
 
   // ---- Sự kiện ----
   function closePicker() {
-    if (!form.area.value) return complain('area', 'Chọn khu vực');
+    if (!form.area.value) return complain('area', 'Chọn phường, xã');
     if (!form.street.value.trim()) return complain('street', 'Nhập tuyến đường');
     var c = current(); if (c.st || c.list[0]) form.street.value = (c.st || c.list[0]).street;
     if (!editing) { remember('bdtt_area', form.area.value); remember('bdtt_street', form.street.value.trim()); }
@@ -640,7 +674,8 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     pickStreet: function () { picking = true; if (!editing) form.street.value = ''; renderAdd(); },
     openAreas: openAreas,
     closeAreas: function () { $('#areas').close(); },
-    sheetTab: function (b) { sheetProvince = b.dataset.v; drawSheet(); },
+    sheetTab: function (b) { sheetProvince = b.dataset.v; sheetDistrict = ''; $('#areaQ').value = ''; drawSheet(); },
+    sheetDistrict: function (b) { sheetDistrict = b.dataset.v; drawSheet(); $('#areas').scrollTop = 0; },
     takeArea: function (b) { takeArea(b.dataset.v); },
     pickDone: closePicker,
     useStreet: function (b) { form.area.value = b.dataset.area; form.street.value = b.dataset.street; closePicker(); },
@@ -651,7 +686,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     more: function () { limit += 40; renderList(); },
     open: function (b) { openGroup = openGroup === b.dataset.k ? '' : b.dataset.k; renderStats(); },
     drill: function (b) { openGroup = ''; $('#fArea').value = b.dataset.k; initFilters(); renderStats(); window.scrollTo(0, 0); },
-    back: function () { $('#fArea').value = ''; $('#fStreet').value = ''; initFilters(); renderStats(); window.scrollTo(0, 0); },
+    back: function () { var A = $('#fArea').value; $('#fArea').value = A.slice(0, 2) === 'd:' ? '' : 'd:' + districtOf(A); $('#fStreet').value = ''; initFilters(); renderStats(); window.scrollTo(0, 0); },
     drillStreet: function (b) { $('#fStreet').value = b.dataset.k; quick = ''; $('#q').value = ''; show('list'); window.scrollTo(0, 0); },
     del: function (b) {
       if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Xoá thật?'; return; }
@@ -702,6 +737,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     if (e.target.id === 'fStreet') { openGroup = ''; limit = 40; initFilters(); render(); }
   });
   $('#q').addEventListener('input', renderList);
+  $('#areaQ').addEventListener('input', drawSheet);
   // Đang gõ thì ẩn thanh dưới cho rộng chỗ. Hiện lại chậm một nhịp để nút Lưu không nhảy khỏi ngón tay.
   var typing;
   document.addEventListener('focusin', function (e) { if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName) && e.target.type !== 'checkbox') { clearTimeout(typing); document.body.classList.add('typing'); } });
