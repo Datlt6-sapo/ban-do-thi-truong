@@ -142,6 +142,11 @@ details[open]>summary.more::before{content:'–'}
 .tag{font-size:12px;font-weight:600;padding:2px 7px;border-radius:6px;background:#E2F8EB;color:var(--ok);margin-left:6px;white-space:nowrap}
 #mapBox{height:calc(100dvh - 260px);min-height:340px;border-radius:14px;border:1px solid var(--line);background:#E3E9F1;z-index:0}
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;margin-bottom:8px}
+#mapBox:focus{outline:0;box-shadow:none}
+#mapBox .leaflet-tile-pane{filter:saturate(.45)}
+.tint{width:14px;height:12px;border:1px solid var(--blue-d);background:rgba(0,98,204,.22);border-radius:3px}
+.zone span{position:absolute;transform:translate(-50%,-50%);width:max-content;max-width:72px;text-align:center;font-weight:600;font-size:12px;line-height:1.1;letter-spacing:-.01em;color:var(--ink);text-shadow:0 0 2px #fff,0 0 2px #fff,0 0 3px #fff,0 0 4px #fff}
+.zone.big span{font-weight:700;max-width:84px}
 .legend span{display:inline-flex;align-items:center;gap:6px}
 #login{max-width:420px;margin:24px auto}
 #toast{position:fixed;left:50%;transform:translateX(-50%);top:calc(10px + env(safe-area-inset-top));background:var(--ink);color:#fff;padding:11px 18px;border-radius:10px;z-index:1300;max-width:92vw;font-size:15px;font-weight:500}
@@ -569,7 +574,8 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     var A = $('#fArea').value, S = $('#fStreet').value;
     return inArea(s, A) && (!S || s.street === S);
   }
-  function filtered() { var T = $('#fType').value; return D.shops.filter(function (s) { return inPlace(s) && (!T || (T.slice(0, 2) === 'g:' ? groupOf(s.type) === T.slice(2) : s.type === T)); }); }
+  function ofType(s) { var T = $('#fType').value; return !T || (T.slice(0, 2) === 'g:' ? groupOf(s.type) === T.slice(2) : s.type === T); }
+  function filtered() { return D.shops.filter(function (s) { return inPlace(s) && ofType(s); }); }
 
   // ---- Danh sách ----
   function newest(l) { return l.slice().sort(function (a, b) { return a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0; }); }
@@ -636,11 +642,79 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
       document.head.appendChild(c);
     });
   }
+  // Ranh giới phường, xã (OpenStreetMap). duong: các đoạn ranh, toạ độ x 100000 ghi theo chênh lệch; xa: mỗi phường xã gồm các vòng, số âm (~i) là đoạn đi ngược.
+  function borders() {
+    if (borders.p) return borders.p;
+    return borders.p = fetch('ranh-gioi.json').then(function (r) { if (!r.ok) throw 0; return r.json(); }).then(function (j) {
+      var lines = j.duong.map(function (a) { var y = 0, x = 0, o = []; for (var i = 0; i < a.length; i += 2) { y += a[i]; x += a[i + 1]; o.push([y / 1e5, x / 1e5]); } return o; });
+      return { lines: lines, wards: j.xa };
+    }).catch(function () { borders.p = null; });
+  }
+  var zones = null, names = null, zoneKey = '';
+  function drawBorders(B) {
+    if (!B || !map) return;
+    var A = $('#fArea').value, count = {};
+    D.shops.forEach(function (s) { if (ofType(s)) count[s.area] = (count[s.area] || 0) + 1; });
+    var key = A + JSON.stringify(count) + D.areas.length;
+    if (zones && key === zoneKey) return;
+    zoneKey = key;
+    if (zones) zones.remove(); else {
+      map.createPane('ranh').style.zIndex = 350;
+      names = L.layerGroup().addTo(map); map.on('moveend', drawNames);
+    }
+    var css = getComputedStyle(document.documentElement), blue = css.getPropertyValue('--blue-d').trim(), ink = css.getPropertyValue('--ink').trim();
+    var draw = L.canvas({ pane: 'ranh', padding: .3 }), side = {};
+    zones = L.featureGroup(); zones.marks = []; zones.focus = null;
+    D.areas.forEach(function (a) {
+      var rings = B.wards[a.area]; if (!rings) return;
+      var on = inArea(a, A), n = count[a.area] || 0, c = a.province + '|' + clusterOf(a);
+      var shape = L.polygon(rings.map(function (r) {
+        return r.reduce(function (o, i) { (side[i < 0 ? ~i : i] = side[i < 0 ? ~i : i] || []).push(c); return o.concat(i < 0 ? B.lines[~i].slice().reverse() : B.lines[i]); }, []);
+      }), { renderer: draw, pane: 'ranh', color: blue, weight: 1, opacity: on ? .75 : .25, fillColor: on && n ? blue : '#fff', fillOpacity: !on ? .55 : n ? .22 : .01 });
+      shape.bindPopup('<strong>' + esc(a.area) + '</strong><br>Cụm ' + esc(clusterOf(a)) + '<br>' + (n ? n + ' quán' : 'Chưa có quán') + (n ? '<br><button type="button" class="link" data-act="mapList" data-k="' + esc(a.area) + '">Xem danh sách</button>' : ''));
+      zones.addLayer(shape);
+      var b = shape.getBounds(), at = middle(shape.getLatLngs());
+      if (on) { zones.focus = zones.focus ? zones.focus.extend(b) : L.latLngBounds(b.getSouthWest(), b.getNorthEast()); zones.marks.push({ name: short(a.area).replace(/ \(.*/, ''), at: at, group: c, bounds: b }); }
+    });
+    // Ranh cụm: đoạn chỉ có một bên, hoặc hai bên thuộc hai cụm khác nhau.
+    zones.addLayer(L.polyline(Object.keys(side).filter(function (i) { return side[i].length < 2 || side[i][0] !== side[i][1]; }).map(function (i) { return B.lines[i]; }), { renderer: draw, pane: 'ranh', color: ink, weight: 2.5, opacity: .8, interactive: false }));
+    zones.addTo(map); drawNames();
+  }
+  // Tâm của vòng lớn nhất, để tên không rơi ra biển ở xã có đảo.
+  function middle(rings) {
+    var best = 0, at = rings[0][0];
+    rings.forEach(function (r) {
+      var o = r[0], s = 0, y = 0, x = 0;
+      for (var i = 1; i < r.length; i++) { var p = r[i - 1], q = r[i], a = p.lng - o.lng, b = p.lat - o.lat, c = q.lng - o.lng, d = q.lat - o.lat, k = a * d - c * b; s += k; x += (a + c) * k; y += (b + d) * k; }
+      if (Math.abs(s) > best) { best = Math.abs(s); at = L.latLng(o.lat + y / s / 3, o.lng + x / s / 3); }
+    });
+    return at;
+  }
+  // Nhìn xa hiện tên cụm, nhìn gần hiện tên phường xã.
+  function drawNames() {
+    if (!zones) return;
+    names.clearLayers();
+    var z = map.getZoom(), view = map.getBounds().pad(.1), list = zones.marks;
+    if (z < 8) return;
+    if (z < 11 && !/^d:|^[^p]/.test($('#fArea').value)) {
+      var g = {}; list.forEach(function (m) { g[m.group] = g[m.group] ? g[m.group].extend(m.bounds) : L.latLngBounds(m.bounds.getSouthWest(), m.bounds.getNorthEast()); });
+      list = Object.keys(g).map(function (k) { return { name: k.split('|')[1], at: g[k].getCenter(), big: true }; });
+    }
+    list.forEach(function (m) {
+      if (view.contains(m.at)) L.marker(m.at, { interactive: false, keyboard: false, icon: L.divIcon({ className: 'zone' + (m.big ? ' big' : ''), html: '<span>' + esc(m.name) + '</span>', iconSize: [0, 0] }) }).addTo(names);
+    });
+    // Tên nào đè lên tên đã đặt thì ẩn, phóng to sẽ hiện lại.
+    var kept = [];
+    [].map.call(document.querySelectorAll('#mapBox .zone span'), function (e) { return [e, e.getBoundingClientRect()]; }).forEach(function (x) {
+      var r = x[1], hit = kept.some(function (k) { return r.left < k.right + 2 && r.right > k.left - 2 && r.top < k.bottom && r.bottom > k.top; });
+      if (hit) x[0].style.visibility = 'hidden'; else kept.push(r);
+    });
+  }
   function renderMap() {
     var all = filtered(), pts = all.filter(function (s) { return s.lat !== '' && s.lng !== ''; });
-    $('#mapLegend').innerHTML = GROUPS.map(function (g) { return '<span>' + dot(g[0]) + g[1] + '</span>'; }).join('');
+    $('#mapLegend').innerHTML = GROUPS.map(function (g) { return '<span>' + dot(g[0]) + g[1] + '</span>'; }).join('') + '<span><i class="tint"></i>Xã đã có quán</span>';
     $('#mapNote').textContent = pts.length < all.length ? (all.length - pts.length) + ' quán chưa ghim vị trí nên không hiện.' : '';
-    leaflet().then(function () {
+    Promise.all([leaflet(), borders()]).then(function (r) {
       if (tab !== 'map') return;
       if (!map) {
         map = L.map('mapBox').setView([13.3, 108.1], 8);
@@ -653,7 +727,11 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
         L.circleMarker([s.lat, s.lng], { radius: 9, weight: 2, color: '#fff', fillOpacity: 1, fillColor: css.getPropertyValue('--g-' + group(s.software)).trim() })
           .bindPopup('<strong>' + esc(s.name) + '</strong><br>' + esc(s.type) + ', ' + esc(s.software) + '<br>' + esc([s.houseNo, s.street].filter(Boolean).join(' ')) + '<br><a target="_blank" rel="noopener" href="' + dirUrl(s) + '">Chỉ đường</a>').addTo(layer);
       });
-      if (pts.length) map.fitBounds(layer.getBounds(), { padding: [30, 30], maxZoom: 16 });
+      drawBorders(r[1]);
+      var focus = $('#fArea').value && !$('#fStreet').value && zones && zones.focus;
+      if (focus) map.fitBounds(focus, { padding: [12, 12] });
+      else if (pts.length) map.fitBounds(layer.getBounds(), { padding: [30, 30], maxZoom: 16 });
+      else if (zones && zones.focus) map.fitBounds(zones.focus);
     }).catch(function () { $('#mapNote').textContent = 'Không tải được bản đồ. Kiểm tra mạng rồi mở lại.'; });
   }
 
@@ -686,6 +764,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     quick: function (b) { quick = quick === b.dataset.v ? '' : b.dataset.v; limit = 40; renderList(); },
     more: function () { limit += 40; renderList(); },
     open: function (b) { openGroup = openGroup === b.dataset.k ? '' : b.dataset.k; renderStats(); },
+    mapList: function (b) { map.closePopup(); $('#fArea').value = b.dataset.k; $('#fStreet').value = ''; limit = 40; initFilters(); show('list'); },
     drill: function (b) { openGroup = ''; $('#fArea').value = b.dataset.k; initFilters(); renderStats(); window.scrollTo(0, 0); },
     back: function () { var A = $('#fArea').value; $('#fArea').value = A.slice(0, 2) === 'd:' ? '' : 'd:' + districtOf(A); $('#fStreet').value = ''; initFilters(); renderStats(); window.scrollTo(0, 0); },
     drillStreet: function (b) { $('#fStreet').value = b.dataset.k; quick = ''; $('#q').value = ''; show('list'); window.scrollTo(0, 0); },
