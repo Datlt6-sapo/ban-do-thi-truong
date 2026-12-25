@@ -175,10 +175,12 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
 #gBtn{min-height:44px;margin-bottom:8px}
 .photo{display:flex;align-items:center;gap:10px;margin-bottom:14px}
 .photo .btn{width:auto;flex:none;display:flex;align-items:center;gap:7px;font-size:15px;padding:0 13px}
-.photo .see{border:0;background:none;padding:0;flex:none;line-height:0}
+.photo .link{white-space:nowrap}
+.photo .see{position:relative;border:0;background:none;padding:0;flex:none;line-height:0}
 .photo .see img{width:76px;height:56px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
 .sign{display:block;width:100%;border:0;padding:0;background:var(--bg);border-radius:10px;margin:0 0 8px;min-height:44px;color:var(--muted);font-size:14px;overflow:hidden}
 .sign img{display:block;width:100%;max-height:240px;object-fit:cover}
+.photo .loc::after{content:'Định vị…';position:absolute;left:1px;right:1px;bottom:1px;padding:3px 0;border-radius:0 0 7px 7px;background:rgba(0,0,0,.65);color:#fff;font-size:12px;font-weight:600;line-height:1.2;text-align:center}
 #photoBox{max-width:min(100vw,900px);margin:auto;padding:0;border-radius:0;background:#000;max-height:100dvh}
 #photoBox img{display:block;width:100%;max-height:100dvh;object-fit:contain}
 #photoBox .btn{position:fixed;top:calc(12px + env(safe-area-inset-top));right:12px;width:auto;padding:0 16px}
@@ -374,6 +376,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     ['nav', '#reload', '#menu', '#filterBar', '#v-add', '#v-stats', '#v-map', '#v-list'].forEach(function (x) { $(x).hidden = true; });
     ['#v-stats', '#listBox', '#onStreet', '#route', '#recent', '#streetList'].forEach(function (x) { $(x).innerHTML = ''; });
     if (layer) layer.clearLayers();
+    photoCache = {}; jobs = {}; if (window.caches) caches.delete('bdtt-anh').catch(function () {});
     $('#menu').open = false; form.reset(); form.area.value = ''; $('#fArea').value = ''; $('#fType').value = ''; $('#login').reset(); askCode();
   }
   function askCode(msg) {
@@ -504,7 +507,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     var keep = pick.type;
     ['name', 'houseNo', 'phone', 'expiry', 'note'].forEach(function (n) { form.elements[n].value = ''; });
     $('#swOther').value = '';
-    pick = { type: keep || '' }; shopId = newId(); editing = null; gps = null; gpsRun++; allTypes = false; photo = undefined;
+    pick = { type: keep || '' }; shopId = newId(); editing = null; gps = null; gpsRun++; allTypes = false; photo = undefined; preview = '';
     $('#editBar').hidden = true; $('#saveBtn').textContent = 'Lưu quán'; $('#more').open = false;
     complain(); drawChips(); drawGps(); drawPhoto(); $('#wardMsg').innerHTML = '';
   }
@@ -546,7 +549,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
   // ---- Ảnh bảng hiệu ----
   // photo: undefined là không đổi, '' là bỏ ảnh, còn lại là ảnh mới (JPEG base64).
   // Quán lưu trước, ảnh gửi ngầm sau. Ảnh chưa gửi được nằm trong máy, tự gửi lại khi mở app hoặc có mạng.
-  var photo, photoBusy = false, photoCache = {}, waiting = [], sending = false, sendErr = '';
+  var photo, preview = '', jobs = {}, photoCache = {}, waiting = [], sending = false, sendErr = '';
   try { waiting = JSON.parse(remember('bdtt_anh') || '[]') || []; } catch (e) {}
   function src(b64) { return 'data:image/jpeg;base64,' + b64; }
   function myWaiting() { return waiting.filter(function (w) { return D && w.by === D.me.name; }); }
@@ -554,8 +557,8 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
   function drawPhoto() {
     var w = editing && waitingFor(editing.id), had = editing && (w ? w.data : editing.photo), now = photo === undefined ? had : photo;
     var data = photo || (photo === undefined && (w ? w.data : had && photoCache[had]));
-    $('#photo').innerHTML = photoBusy ? '<span class="muted">Đang ghi giờ và vị trí lên ảnh…</span>' :
-      (data ? '<button type="button" class="see" data-act="seePhoto" aria-label="Xem ảnh"><img alt="" src="' + src(data) + '"></button>' : '') +
+    $('#photo').innerHTML = preview ? '<span class="see"><img alt="" src="' + preview + '"></span><button type="button" class="link" data-act="dropPhoto">Bỏ ảnh</button>' :
+      (data ? '<button type="button" class="see' + (jobs[shopId] ? ' loc' : '') + '" data-act="seePhoto" aria-label="Xem ảnh"><img alt="" src="' + src(data) + '"></button>' : '') +
       '<button type="button" class="btn sec" data-act="snap"><svg class="i"><use href="#i-cam"/></svg>' + (now ? 'Chụp lại' : 'Chụp bảng hiệu') + '</button>' +
       '<button type="button" class="link" data-act="' + (now ? 'dropPhoto">Bỏ ảnh' : 'choosePhoto">Chọn ảnh') + '</button>';
   }
@@ -602,40 +605,58 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
         function (e) { if (e.code === 1) setAuto(false); ok(null); }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 10000 });
     });
   }
-  function shrink(file, info) {
+  // Mở ảnh và thu nhỏ một lần, trả về hàm in dấu để in lại được khi có định vị.
+  function shrink(file, url) {
     return new Promise(function (ok, no) {
-      var url = URL.createObjectURL(file), im = new Image();
-      im.onerror = function () { URL.revokeObjectURL(url); no(); };
+      var im = new Image();
+      im.onerror = no;
       im.onload = function () {
-        var k = Math.min(1, 1280 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas'), q = .75, out;
-        c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
-        var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
-        if (info) stamp(g, c.width, c.height, info);
-        do { out = c.toDataURL('image/jpeg', q); q -= .15; } while (out.length > 450000 && q > .2);
-        URL.revokeObjectURL(url); ok(out.split(',')[1]);
+        var k = Math.min(1, 1280 / Math.max(im.naturalWidth, im.naturalHeight)), base = document.createElement('canvas'), W = base.width = Math.round(im.naturalWidth * k), H = base.height = Math.round(im.naturalHeight * k);
+        var b = base.getContext('2d'); b.fillStyle = '#fff'; b.fillRect(0, 0, W, H); b.drawImage(im, 0, 0, W, H);
+        ok(function (info) {
+          var c = document.createElement('canvas'), q = .75, out; c.width = W; c.height = H;
+          var g = c.getContext('2d'); g.drawImage(base, 0, 0); stamp(g, W, H, info);
+          do { out = c.toDataURL('image/jpeg', q); q -= .15; } while (out.length > 450000 && q > .2);
+          return out.split(',')[1];
+        });
       };
       im.src = url;
     });
   }
+  // Lấy định vị ngay lúc bấm nút chụp, để chụp xong là có sẵn. Chỉ làm khi máy đã từng cho phép, tránh hiện hộp hỏi đè lên camera.
+  var early = null;
+  function placeForShot() {
+    var e = early; early = null;
+    return (e && Date.now() - e.at < 120000 ? e.pos : Promise.resolve(null)).then(function (p) { return p || shotPlace(); });
+  }
+  // Ảnh hiện ngay, bản tạm dùng được liền. Có định vị thì in lại và thay bản tạm, kể cả khi quán đã lưu.
   function takePhoto(input) {
-    var f = input.files[0], id = shopId, live = input.id === 'camIn'; input.value = '';
+    var f = input.files[0], id = shopId, live = input.id === 'camIn', job = {}; input.value = '';
     if (!f) return;
-    photoBusy = true; drawPhoto();
-    var c = current(), info = stampInfo(live, null, null, c); // giữ giờ bấm chụp, không phải giờ định vị xong
-    (live ? Promise.all([shotPlace(), borders()]) : Promise.resolve([])).then(function (r) {
-      var pos = r[0];
-      if (live && !D) return info;
-      if (live) {
-        info.lines = stampInfo(true, pos, r[1], c).lines;
+    var url = URL.createObjectURL(f), c = current(), info = stampInfo(live, null, null, c), place = live && Promise.all([placeForShot(), borders()]), draft;
+    jobs[id] = job; preview = url; drawPhoto();
+    var mine = function () { return jobs[id] === job; };
+    var end = function () { if (mine()) delete jobs[id]; if (id === shopId) drawPhoto(); if (D) sendShops(); };
+    shrink(f, url).then(function (print) {
+      if (!mine()) return;
+      draft = print(info);
+      if (id === shopId) { photo = draft; preview = ''; }
+      else if (D && D.shops.some(function (s) { return s.id === id; })) queuePhoto(id, draft); // đã bấm Lưu trước khi ảnh kịp mở
+      if (!live) return;
+      drawPhoto();
+      return place.then(function (r) {
+        var pos = r[0];
+        if (!mine() || !D) return;
         // Quán chưa ghim thì lấy luôn chỗ đứng chụp làm vị trí quán.
         if (pos && !gps && id === shopId) { gps = pos; gpsRun++; drawGps(); checkWard(pos.acc); }
-        if (!pos) toast('Ảnh chưa có định vị. Cho phép vị trí rồi chụp lại nếu cần.');
-      }
-      return info;
-    }).then(function (i) { return shrink(f, i); }).then(function (b) {
-      if (id === shopId) photo = b;
-      else if (D && D.shops.some(function (s) { return s.id === id; })) queuePhoto(id, b); // đã bấm Lưu trong lúc xử lý ảnh
-    }, function () { toast('Không đọc được ảnh này. Chụp lại giúp nhé.'); }).then(function () { photoBusy = false; drawPhoto(); });
+        if (!pos) return toast('Ảnh chưa có định vị. Cho phép vị trí rồi chụp lại nếu cần.');
+        info.lines = stampInfo(true, pos, r[1], c).lines;
+        var b = print(info), w = waitingFor(id), big = $('#photoBox img');
+        if (w && w.data === draft) { w.data = b; keepWaiting(); }
+        if (id === shopId && photo === draft) photo = b;
+        if (big.src === src(draft)) big.src = src(b);
+      });
+    }).catch(function () { if (!mine()) return; if (id === shopId) preview = ''; toast('Không đọc được ảnh này. Chụp lại giúp nhé.'); }).then(function () { URL.revokeObjectURL(url); end(); });
   }
   function keepWaiting() {
     try { localStorage.setItem('bdtt_anh', JSON.stringify(waiting)); return true; } catch (e) { return false; }
@@ -647,12 +668,12 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     sendPhotos();
   }
   function sendPhotos() {
-    var w = myWaiting().filter(function (x) { return !inOutbox(x.id); })[0]; // quán lên trước, ảnh theo sau
+    var w = myWaiting().filter(function (x) { return !inOutbox(x.id) && !jobs[x.id]; })[0]; // quán lên trước, ảnh theo sau
     if (sending || !w) return drawWait();
     sending = true; sendErr = ''; drawWait();
     var by = code, done = function () { waiting = waiting.filter(function (x) { return x !== w; }); keepWaiting(); };
     call('apiSavePhoto', w.id, w.data).then(function (r) {
-      done(); if (w.data) photoCache[r.photo] = w.data;
+      done(); if (w.data) keepPhoto(r.photo, w.data);
       if (D) { D.shops.forEach(function (s) { if (s.id === w.id) s.photo = r.photo; }); persist(); if (tab === 'list' || !picking) render(); }
     }).catch(function (e) {
       // Quán đã xoá, không có quyền, ảnh hỏng: gửi lại cũng vô ích nên bỏ. Lỗi khác thì giữ lại.
@@ -663,7 +684,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
   function drawWait() {
     var mine = myOutbox(), bad = mine.filter(function (o) { return o.bad; }), n = mine.length - bad.length, p = myWaiting().filter(function (w) { var o = inOutbox(w.id); return !o || !o.bad; }).length;
     var what = [n && n + ' quán', p && p + ' ảnh'].filter(Boolean).join(', ');
-    $('#photoWait').innerHTML = (!what ? '' : shopSending || sending ? '<p class="muted" style="margin:0 0 10px">Đang gửi ' + what + '…</p>' :
+    $('#photoWait').innerHTML = (!what ? '' : shopSending || sending ? '<p class="muted" style="margin:0 0 10px">Đang gửi ' + what + ', cứ nhập tiếp.</p>' :
       '<div class="msg warn">' + what + ' chưa gửi được, đang giữ trong máy. <button type="button" class="link" data-act="resend" style="min-height:0">Gửi lại</button></div>') +
       bad.map(function (o) {
         var b = function (act, label) { return ' <button type="button" class="link" data-act="' + act + '" data-id="' + esc(o.x.id) + '" style="min-height:0">' + label + '</button>'; };
@@ -677,9 +698,16 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     if (!data) loadPhoto(s);
     return '<button type="button" class="sign" data-act="seePhoto" data-id="' + esc(s.id) + '">' + (data ? '<img alt="Bảng hiệu ' + esc(s.name) + '" src="' + src(data) + '">' : 'Đang tải ảnh…') + '</button>';
   }
+  // Ảnh đã gửi hoặc đã xem thì giữ trong máy (tối đa 150 ảnh), lần sau mở có ngay.
+  function shelf() { return window.caches ? caches.open('bdtt-anh') : Promise.reject(); }
+  function keepPhoto(k, data) {
+    photoCache[k] = data;
+    shelf().then(function (c) { return c.put('anh/' + k, new Response(data)).then(function () { return c.keys(); }).then(function (l) { l.slice(0, Math.max(0, l.length - 150)).forEach(function (x) { c.delete(x); }); }); }).catch(function () {});
+  }
+  function oldPhoto(k) { return shelf().then(function (c) { return c.match('anh/' + k); }).then(function (r) { return r ? r.text() : ''; }).catch(function () { return ''; }); }
   function loadPhoto(s) {
     var k = s.photo; if (loadPhoto[k]) return; loadPhoto[k] = true;
-    call('apiPhoto', s.id).then(function (r) { photoCache[r.photo] = r.data; return ''; }, errText).then(function (err) {
+    oldPhoto(k).then(function (d) { if (d) { photoCache[k] = d; return ''; } return call('apiPhoto', s.id).then(function (r) { keepPhoto(r.photo, r.data); return ''; }); }).catch(errText).then(function (err) {
       loadPhoto[k] = false;
       document.querySelectorAll('.sign').forEach(function (b) { if (b.dataset.id === s.id) { if (err) b.textContent = err; else b.innerHTML = '<img alt="Bảng hiệu ' + esc(s.name) + '" src="' + src(photoCache[k] || '') + '">'; } });
       if (!err && editing && editing.id === s.id) drawPhoto();
@@ -1039,9 +1067,9 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
   var acts = {
     logout: logout,
     reload: function () { if (!code) return askCode(); load().then(function (ok) { if (ok) toast('Đã cập nhật'); }); },
-    snap: function () { $('#camIn').click(); },
+    snap: function () { if (gpsAuto) early = { at: Date.now(), pos: shotPlace() }; $('#camIn').click(); },
     choosePhoto: function () { $('#picIn').click(); },
-    dropPhoto: function () { photo = editing && (editing.photo || waitingFor(editing.id)) ? '' : undefined; drawPhoto(); },
+    dropPhoto: function () { delete jobs[shopId]; preview = ''; photo = editing && (editing.photo || waitingFor(editing.id)) ? '' : undefined; drawPhoto(); },
     seePhoto: function (b) { var im = b.querySelector('img'); if (!im) return; $('#photoBox img').src = im.src; $('#photoBox').showModal(); },
     closePhoto: function () { $('#photoBox').close(); },
     resend: function () { shopErr = ''; sendErr = ''; sendShops(); },
