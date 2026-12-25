@@ -535,7 +535,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     var run = ++gpsRun; drawGps('Đang ghim…');
     navigator.geolocation.getCurrentPosition(function (p) {
       if (run !== gpsRun) return;
-      gps = { lat: p.coords.latitude, lng: p.coords.longitude }; setAuto(true); drawGps(); checkWard(p.coords.accuracy);
+      gps = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, at: Date.now() }; setAuto(true); drawGps(); checkWard(p.coords.accuracy);
       if (p.coords.accuracy > 100) toast('Vị trí có thể lệch ' + Math.round(p.coords.accuracy) + ' m. Bấm để ghim lại.');
     }, function (e) {
       if (e.code === 1) setAuto(false);
@@ -554,13 +554,55 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
   function drawPhoto() {
     var w = editing && waitingFor(editing.id), had = editing && (w ? w.data : editing.photo), now = photo === undefined ? had : photo;
     var data = photo || (photo === undefined && (w ? w.data : had && photoCache[had]));
-    $('#photo').innerHTML = photoBusy ? '<span class="muted">Đang xử lý ảnh…</span>' :
+    $('#photo').innerHTML = photoBusy ? '<span class="muted">Đang ghi giờ và vị trí lên ảnh…</span>' :
       (data ? '<button type="button" class="see" data-act="seePhoto" aria-label="Xem ảnh"><img alt="" src="' + src(data) + '"></button>' : '') +
       '<button type="button" class="btn sec" data-act="snap"><svg class="i"><use href="#i-cam"/></svg>' + (now ? 'Chụp lại' : 'Chụp bảng hiệu') + '</button>' +
       '<button type="button" class="link" data-act="' + (now ? 'dropPhoto">Bỏ ảnh' : 'choosePhoto">Chọn ảnh') + '</button>';
   }
   // Thu ảnh còn tối đa 1280 px, khoảng 100 đến 300 KB. Vẽ lại cũng bỏ luôn vị trí và thông tin máy gắn trong ảnh.
-  function shrink(file) {
+  // In dấu lên góc dưới ảnh: giờ, ngày, địa chỉ, toạ độ, người chụp.
+  function stamp(g, W, H, info) {
+    var u = Math.min(W, H) / 25, pad = u * 1.1, max = W - pad * 2, font = function (w, s) { g.font = w + ' ' + Math.round(u * s) + 'px Inter, system-ui, sans-serif'; }, lines = [];
+    font(500, 1);
+    info.lines.forEach(function (text) {
+      var row = '';
+      text.split(' ').forEach(function (word) { var next = row ? row + ' ' + word : word; if (row && g.measureText(next).width > max) { lines.push(row); row = word; } else row = next; });
+      if (row) lines.push(row);
+    });
+    var step = u * 1.42, top = H - pad - lines.length * step - u * 2.9, bg = g.createLinearGradient(0, top - u * 2.5, 0, H);
+    bg.addColorStop(0, 'rgba(0,0,0,0)'); bg.addColorStop(.35, 'rgba(0,0,0,.5)'); bg.addColorStop(1, 'rgba(0,0,0,.72)');
+    g.fillStyle = bg; g.fillRect(0, top - u * 2.5, W, H - top + u * 2.5);
+    g.fillStyle = '#fff'; g.textBaseline = 'alphabetic'; g.shadowColor = 'rgba(0,0,0,.6)'; g.shadowBlur = u * .2;
+    font(700, 2.6); g.fillText(info.time, pad, top + u * 2.2);
+    var x = pad + g.measureText(info.time).width + u * .7;
+    g.fillStyle = '#FFB020'; g.fillRect(x, top + u * .3, u * .14, u * 2);
+    g.fillStyle = '#fff'; font(600, 1); g.fillText(info.day, x + u * .7, top + u * 1.05); g.fillText(info.date, x + u * .7, top + u * 2.3);
+    font(500, 1); lines.forEach(function (l, i) { g.fillText(l, pad, top + u * 2.9 + step * (i + .85)); });
+    g.shadowBlur = 0;
+  }
+  function two(n) { return (n < 10 ? '0' : '') + n; }
+  // Ảnh chụp tại chỗ thì ghi địa chỉ theo định vị. Ảnh chọn từ máy không biết chụp lúc nào, ở đâu, nên chỉ ghi là ảnh có sẵn.
+  function stampInfo(live, pos, B, c) {
+    var d = new Date(), here = pos && B ? wardAt(B, pos.lat, pos.lng) : '';
+    var same = !here || here === c.area || (c.area && fits(B, c.area, pos, pos.acc)), area = same ? c.area : here;
+    var info = { time: two(d.getHours()) + ':' + two(d.getMinutes()), day: ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'][d.getDay()], date: two(d.getDate()) + '/' + two(d.getMonth() + 1) + '/' + d.getFullYear(), lines: [] };
+    var addr = [same && c.street, area, area && provinceOf(area)].filter(Boolean).join(', ');
+    if (addr) info.lines.push(addr);
+    if (live) info.lines.push(pos ? 'Định vị ' + pos.lat.toFixed(6) + ', ' + pos.lng.toFixed(6) + ' (±' + Math.round(pos.acc || 0) + ' m)' : 'Không lấy được định vị');
+    else info.lines.push('Ảnh có sẵn trong máy, giờ trên là lúc thêm ảnh');
+    info.lines.push('Người ' + (live ? 'chụp: ' : 'thêm: ') + D.me.name);
+    return info;
+  }
+  // Vị trí lúc chụp. Vừa ghim quán này trong 2 phút thì dùng luôn, khỏi chờ.
+  function shotPlace() {
+    if (gps && gps.at && Date.now() - gps.at < 120000) return Promise.resolve(gps);
+    if (!navigator.geolocation) return Promise.resolve(null);
+    return new Promise(function (ok) {
+      navigator.geolocation.getCurrentPosition(function (p) { setAuto(true); ok({ lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, at: Date.now() }); },
+        function (e) { if (e.code === 1) setAuto(false); ok(null); }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 10000 });
+    });
+  }
+  function shrink(file, info) {
     return new Promise(function (ok, no) {
       var url = URL.createObjectURL(file), im = new Image();
       im.onerror = function () { URL.revokeObjectURL(url); no(); };
@@ -568,6 +610,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
         var k = Math.min(1, 1280 / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas'), q = .75, out;
         c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
         var g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+        if (info) stamp(g, c.width, c.height, info);
         do { out = c.toDataURL('image/jpeg', q); q -= .15; } while (out.length > 450000 && q > .2);
         URL.revokeObjectURL(url); ok(out.split(',')[1]);
       };
@@ -575,10 +618,21 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     });
   }
   function takePhoto(input) {
-    var f = input.files[0], id = shopId; input.value = '';
+    var f = input.files[0], id = shopId, live = input.id === 'camIn'; input.value = '';
     if (!f) return;
     photoBusy = true; drawPhoto();
-    shrink(f).then(function (b) {
+    var c = current(), info = stampInfo(live, null, null, c); // giữ giờ bấm chụp, không phải giờ định vị xong
+    (live ? Promise.all([shotPlace(), borders()]) : Promise.resolve([])).then(function (r) {
+      var pos = r[0];
+      if (live && !D) return info;
+      if (live) {
+        info.lines = stampInfo(true, pos, r[1], c).lines;
+        // Quán chưa ghim thì lấy luôn chỗ đứng chụp làm vị trí quán.
+        if (pos && !gps && id === shopId) { gps = pos; gpsRun++; drawGps(); checkWard(pos.acc); }
+        if (!pos) toast('Ảnh chưa có định vị. Cho phép vị trí rồi chụp lại nếu cần.');
+      }
+      return info;
+    }).then(function (i) { return shrink(f, i); }).then(function (b) {
       if (id === shopId) photo = b;
       else if (D && D.shops.some(function (s) { return s.id === id; })) queuePhoto(id, b); // đã bấm Lưu trong lúc xử lý ảnh
     }, function () { toast('Không đọc được ảnh này. Chụp lại giúp nhé.'); }).then(function () { photoBusy = false; drawPhoto(); });
