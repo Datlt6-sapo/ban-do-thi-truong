@@ -288,7 +288,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
 <script>
 (function () {
   var $ = function (s) { return document.querySelector(s); };
-  var D = null, tab = 'add', form = $('#form'), limit = 40, openGroup = '', openShop = '', sortBy = 'total', quick = '', saving = false;
+  var D = null, tab = 'add', form = $('#form'), limit = 40, openGroup = '', openShop = '', sortBy = 'total', quick = '';
   var pick = {}, allTypes = false, typeG = '', picking = false, shopId = '', editing = null, gps = null, gpsRun = 0, map = null, layer = null;
   var code = remember('bdtt_code') || '', gpsAuto = remember('bdtt_gps') === '1';
   var API = 'https://script.google.com/macros/s/AKfycbyv5XsoSNPr2NumCROFMxvHvvucFy36kqoVjF8uY7YZOs8slR1f4Xn4KrCRT-qbhdxq/exec';
@@ -341,13 +341,13 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
 
   // ---- Tải và chuyển trang ----
   function use(d) {
-    var first = !D; D = d;
+    var first = !D; D = d; myOutbox().forEach(function (o) { showLocal(o.local); });
     $('#loading').hidden = true; $('#login').hidden = true;
     ['nav', '#reload', '#menu'].forEach(function (x) { $(x).hidden = false; });
     $('#meName').textContent = d.me.name;
     $('#sheetLink').hidden = !d.sheetUrl; if (d.sheetUrl) $('#sheetLink').href = d.sheetUrl;
     if (first) { initForm(); initFilters(); show('add'); } else { dropGoneArea(); drawChips(); initFilters(); render(); }
-    sendPhotos();
+    sendShops();
   }
   function load() {
     var at = writes, by = code;
@@ -401,7 +401,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
   }
   function googleLogin(token) {
     $('#login').hidden = true; $('#loading').textContent = 'Đang đăng nhập…'; $('#loading').hidden = false;
-    return call('apiLogin', token).then(function (r) { code = r.code; return load(); }).catch(function (e) { askCode(errText(e)); });
+    return call('apiLogin', token).then(function (r) { code = r.code; remember('bdtt_code', code); if (!r.data) return load(); use(r.data); persist(); }).catch(function (e) { askCode(errText(e)); });
   }
   function show(t) {
     tab = t;
@@ -647,7 +647,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     sendPhotos();
   }
   function sendPhotos() {
-    var w = myWaiting()[0];
+    var w = myWaiting().filter(function (x) { return !inOutbox(x.id); })[0]; // quán lên trước, ảnh theo sau
     if (sending || !w) return drawWait();
     sending = true; sendErr = ''; drawWait();
     var by = code, done = function () { waiting = waiting.filter(function (x) { return x !== w; }); keepWaiting(); };
@@ -661,9 +661,14 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     }).then(function () { sending = false; if (sendErr) drawWait(); else sendPhotos(); });
   }
   function drawWait() {
-    var n = myWaiting().length;
-    $('#photoWait').innerHTML = !n ? '' : sending ? '<p class="muted" style="margin:0 0 10px">Đang gửi ' + n + ' ảnh…</p>' :
-      '<div class="msg warn">' + n + ' ảnh chưa gửi được, đang giữ trong máy. <button type="button" class="link" data-act="sendPhotos" style="min-height:0">Gửi lại</button></div>';
+    var mine = myOutbox(), bad = mine.filter(function (o) { return o.bad; }), n = mine.length - bad.length, p = myWaiting().filter(function (w) { var o = inOutbox(w.id); return !o || !o.bad; }).length;
+    var what = [n && n + ' quán', p && p + ' ảnh'].filter(Boolean).join(', ');
+    $('#photoWait').innerHTML = (!what ? '' : shopSending || sending ? '<p class="muted" style="margin:0 0 10px">Đang gửi ' + what + '…</p>' :
+      '<div class="msg warn">' + what + ' chưa gửi được, đang giữ trong máy. <button type="button" class="link" data-act="resend" style="min-height:0">Gửi lại</button></div>') +
+      bad.map(function (o) {
+        var b = function (act, label) { return ' <button type="button" class="link" data-act="' + act + '" data-id="' + esc(o.x.id) + '" style="min-height:0">' + label + '</button>'; };
+        return '<div class="msg err">Chưa gửi được ' + esc(o.x.name) + '. ' + esc(o.bad) + '.' + (o.dup ? b('sendDup', 'Quán khác, vẫn gửi') : b('edit', 'Sửa')) + b('dropShop', 'Bỏ') + '</div>';
+      }).join('');
   }
   // Ảnh trong danh sách: chỉ tải khi mở quán đó ra.
   function signBox(s) {
@@ -774,7 +779,6 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     var el = $('[data-need=' + field + ']'); el.classList.add('bad'); el.scrollIntoView({ block: 'center' });
   }
   function save(force) {
-    if (saving) return;
     var v = function (n) { return form.elements[n].value.trim(); };
     var sw = pick.software === OTHER ? $('#swOther').value.trim() : pick.software;
     var x = { id: shopId, area: v('area'), street: v('street'), name: v('name'), type: pick.type, software: sw, size: pick.size, status: pick.status,
@@ -783,23 +787,67 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
       ['software', pick.software === OTHER ? 'Nhập tên phần mềm' : 'Chọn phần mềm. Chưa hỏi được thì chọn Chưa rõ']].filter(function (m) { return !x[m[0]]; })[0];
     if (miss) return complain(miss[0], miss[1]);
     complain();
-    var btn = $('#saveBtn'), label = btn.textContent; saving = true; btn.disabled = true; btn.textContent = 'Đang lưu…';
-    call('apiSaveShop', x, !!force).then(function (r) {
-      if (r.duplicate) {
-        btn.textContent = label;
-        $('#formMsg').innerHTML = '<div class="msg warn">Đã có ' + esc(r.duplicate.name) + ' (' + esc(r.duplicate.software) + ') trên tuyến này. <button type="button" class="link" data-act="force" style="min-height:0">Quán khác, vẫn lưu</button></div>';
-        return;
-      }
-      put(D.shops, r.shop, function (s) { return s.id === r.shop.id; });
-      put(D.streets, r.street, function (s) { return s.area === r.street.area && s.street === r.street.street; });
-      persist();
-      form.street.value = r.shop.street; picking = false;
-      remember('bdtt_area', r.shop.area); remember('bdtt_street', r.shop.street);
-      if (photo !== undefined) queuePhoto(r.shop.id, photo);
-      toast('Đã lưu ' + r.shop.name); resetForm(); initFilters(); renderAdd(); window.scrollTo(0, 0);
+    x.phone = x.phone.replace(/\D/g, '');
+    if (x.phone && !/^\d{9,11}$/.test(x.phone)) { $('#more').open = true; return complain('', 'Số điện thoại cần 9 đến 11 số.'); }
+    if (x.expiry && !/^\d{4}-(0[1-9]|1[0-2])$/.test(x.expiry)) { $('#more').open = true; return complain('', 'Tháng hết hạn cần dạng 2027-02.'); }
+    var c = current(), known = c.st || c.list[0];
+    x.street = known ? known.street : x.street.replace(/^(đường|duong|đ\.)\s+/i, '');
+    var twin = !editing && !force && D.shops.filter(function (s) { return s.id !== x.id && s.area === x.area && streetKey(s.street) === streetKey(x.street) && key(s.name) === key(x.name); })[0];
+    if (twin) {
+      $('#formMsg').innerHTML = '<div class="msg warn">Đã có ' + esc(twin.name) + ' (' + esc(twin.software) + ') trên tuyến này. <button type="button" class="link" data-act="force" style="min-height:0">Quán khác, vẫn lưu</button></div>';
+      return;
+    }
+    // Lưu vào máy và hiện ngay, gửi lên Sheet ngầm phía sau.
+    var d = new Date(), stampNow = d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) + ' ' + two(d.getHours()) + ':' + two(d.getMinutes());
+    var local = Object.assign({}, editing || { createdAt: stampNow, by: D.me.name, mine: true, photo: '' }, x, { province: provinceOf(x.area), updatedAt: stampNow, edit: true });
+    var before = outbox.filter(function (o) { return o.x.id === x.id; })[0];
+    outbox = outbox.filter(function (o) { return o !== before; });
+    outbox.push({ x: x, local: local, force: !!force, fresh: before ? before.fresh : !editing, tried: !!before && (before.tried || before === shopSending), by: D.me.name });
+    if (!keepOutbox()) toast('Máy gần đầy bộ nhớ. Đừng đóng app khi quán chưa gửi xong.');
+    showLocal(local); persist();
+    form.street.value = x.street; picking = false;
+    remember('bdtt_area', x.area); remember('bdtt_street', x.street);
+    if (photo !== undefined) queuePhoto(x.id, photo);
+    toast('Đã lưu ' + x.name); resetForm(); initFilters(); renderAdd(); window.scrollTo(0, 0);
+    sendShops();
+  }
+  // ---- Quán chờ gửi ----
+  // Mỗi quán có mã riêng nên gửi lại nhiều lần vẫn chỉ một dòng. bad là lỗi gửi lại cũng vô ích, cần người xử lý.
+  var outbox = [], shopSending = null, shopErr = '', retry = 0;
+  try { outbox = JSON.parse(remember('bdtt_cho') || '[]') || []; } catch (e) {}
+  function keepOutbox() { try { localStorage.setItem('bdtt_cho', JSON.stringify(outbox)); return true; } catch (e) { return false; } }
+  function myOutbox() { return outbox.filter(function (o) { return D && o.by === D.me.name; }); }
+  function inOutbox(id) { return outbox.filter(function (o) { return o.x.id === id; })[0]; }
+  // Bỏ bản chưa gửi. Quán mới thì mất hẳn khỏi máy, quán đang sửa thì về lại bản trên Sheet ở lần tải sau.
+  function dropLocal(id) {
+    var o = inOutbox(id); outbox = outbox.filter(function (y) { return y !== o; }); keepOutbox();
+    if (o && o.fresh) { waiting = waiting.filter(function (w) { return w.id !== id; }); keepWaiting(); D.shops = D.shops.filter(function (s) { return s.id !== id; }); }
+    if (editing && editing.id === id) resetForm();
+    persist(); initFilters(); render();
+  }
+  function showLocal(s) {
+    put(D.shops, s, function (o) { return o.id === s.id; });
+    if (!D.streets.some(function (o) { return o.area === s.area && streetKey(o.street) === streetKey(s.street); })) D.streets.push({ province: s.province, area: s.area, street: s.street, done: false, at: s.updatedAt.slice(0, 10) });
+  }
+  function sendShops() {
+    var o = myOutbox().filter(function (x) { return !x.bad; })[0];
+    if (shopSending) return drawWait();
+    if (!o) { drawWait(); return sendPhotos(); }
+    shopSending = o; shopErr = ''; clearTimeout(retry); drawWait();
+    var by = code;
+    call('apiSaveShop', o.x, o.force).then(function (r) {
+      if (r.duplicate) { o.bad = 'Tuyến này đã có ' + r.duplicate.name + ' (' + r.duplicate.software + ')'; o.dup = true; return; }
+      outbox = outbox.filter(function (y) { return y !== o; });
+      outbox.forEach(function (y) { if (y.x.id === o.x.id) y.fresh = false; }); // đã có trên Sheet
+      if (!D || by !== code) return;
+      if (!inOutbox(o.x.id)) put(D.shops, r.shop, function (s) { return s.id === r.shop.id; });
+      put(D.streets, r.street, function (s) { return s.area === r.street.area && streetKey(s.street) === streetKey(r.street.street); });
+      persist(); if (tab === 'list') render(); else if (tab === 'add' && !picking) renderAdd();
     }).catch(function (e) {
-      btn.textContent = label; complain('', 'Chưa lưu được. ' + errText(e));
-    }).then(function () { saving = false; btn.disabled = false; });
+      var m = errText(e);
+      if (/^(Chưa (nhập|chọn)|Số điện thoại|Tháng hết hạn|Mã quán|Bạn chỉ sửa)/.test(m)) o.bad = m;
+      else { o.tried = true; shopErr = m; retry = setTimeout(sendShops, 30000); }
+    }).then(function () { shopSending = null; keepOutbox(); if (shopErr) drawWait(); else sendShops(); });
   }
   function put(arr, item, same) { for (var i = 0; i < arr.length; i++) if (same(arr[i])) { arr[i] = item; return; } arr.push(item); }
 
@@ -823,12 +871,12 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
   function filtered() { return D.shops.filter(function (s) { return inPlace(s) && ofType(s); }); }
 
   // ---- Danh sách ----
-  function newest(l) { return l.slice().sort(function (a, b) { return a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0; }); }
+  function newest(l) { return l.slice().reverse().sort(function (a, b) { return a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0; }); }
   function shopRow(s, here) {
     var open = openShop === s.id, addr = [s.houseNo, s.street].filter(Boolean).join(' ');
     var rows = !open ? [] : [['SĐT', s.phone], ['Hết hạn', s.expiry && monthVi(s.expiry)], ['Tình trạng', s.status], ['Quy mô', s.size], ['Ghi chú', s.note], ['Cập nhật', dayVi(s.updatedAt) + ', ' + s.by]].filter(function (r) { return r[1]; });
     return '<div class="item"><button type="button" data-act="shop" data-id="' + esc(s.id) + '" aria-expanded="' + open + '"><span class="row1"><span>' + esc(s.name) + '</span><span>' + dot(group(s.software)) + esc(s.software) + '</span></span>' +
-      '<p>' + esc(here ? [s.type, s.houseNo && 'số ' + s.houseNo].filter(Boolean).join(', ') : [s.type, addr, s.area].join(', ')) + (expiring(s) ? ', <strong>hết hạn ' + monthVi(s.expiry) + '</strong>' : '') + '</p></button>' +
+      '<p>' + esc(here ? [s.type, s.houseNo && 'số ' + s.houseNo].filter(Boolean).join(', ') : [s.type, addr, s.area].join(', ')) + (inOutbox(s.id) ? ', <strong>chờ gửi</strong>' : '') + (expiring(s) ? ', <strong>hết hạn ' + monthVi(s.expiry) + '</strong>' : '') + '</p></button>' +
       (!open ? '' : '<div class="open">' + signBox(s) + '<dl>' + rows.map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('') + '</dl><div class="act">' +
         (s.edit && s.phone ? '<a class="link" href="tel:' + esc(s.phone) + '">Gọi</a>' : '') +
         (s.lat !== '' ? '<a class="link" target="_blank" rel="noopener" href="' + dirUrl(s) + '">Chỉ đường</a>' : '') +
@@ -996,7 +1044,12 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     dropPhoto: function () { photo = editing && (editing.photo || waitingFor(editing.id)) ? '' : undefined; drawPhoto(); },
     seePhoto: function (b) { var im = b.querySelector('img'); if (!im) return; $('#photoBox img').src = im.src; $('#photoBox').showModal(); },
     closePhoto: function () { $('#photoBox').close(); },
-    sendPhotos: sendPhotos,
+    resend: function () { shopErr = ''; sendErr = ''; sendShops(); },
+    sendDup: function (b) { var o = inOutbox(b.dataset.id); if (o) { o.force = true; o.bad = ''; o.dup = false; keepOutbox(); sendShops(); } },
+    dropShop: function (b) {
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Bỏ thật?'; return; }
+      dropLocal(b.dataset.id); drawWait(); load();
+    },
     gps: function () { locate(false); },
     force: function () { save(true); },
     allTypes: function () { allTypes = true; drawChips(); },
@@ -1023,8 +1076,11 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     drillStreet: function (b) { $('#fStreet').value = b.dataset.k; quick = ''; $('#q').value = ''; show('list'); window.scrollTo(0, 0); },
     del: function (b) {
       if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Xoá thật?'; return; }
+      var o = inOutbox(b.dataset.id);
+      if (o && o === shopSending) { toast('Quán đang gửi. Đợi vài giây rồi xoá.'); return render(); }
+      if (o) { var fresh = o.fresh && !o.tried; dropLocal(b.dataset.id); drawWait(); if (fresh) return toast('Đã xoá'); }
       b.disabled = true; b.textContent = 'Đang xoá…';
-      call('apiDeleteShop', b.dataset.id).then(function () {
+      call('apiDeleteShop', b.dataset.id).catch(function (e) { if (!o || !/Không tìm thấy/.test(errText(e))) throw e; }).then(function () {
         D.shops = D.shops.filter(function (s) { return s.id !== b.dataset.id; });
         if (editing && editing.id === b.dataset.id) resetForm();
         persist(); toast('Đã xoá'); initFilters(); render();
@@ -1071,7 +1127,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
   });
   ['#camIn', '#picIn'].forEach(function (x) { $(x).addEventListener('change', function (e) { e.stopPropagation(); takePhoto(this); }); });
   $('#photoBox').addEventListener('click', function (e) { if (e.target === this || e.target.tagName === 'IMG') this.close(); });
-  window.addEventListener('online', function () { if (D) sendPhotos(); });
+  window.addEventListener('online', function () { if (D) sendShops(); });
   $('#q').addEventListener('input', renderList);
   $('#areaQ').addEventListener('input', drawSheet);
   // Đang gõ thì ẩn thanh dưới cho rộng chỗ. Hiện lại chậm một nhịp để nút Lưu không nhảy khỏi ngón tay.
