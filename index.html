@@ -139,6 +139,11 @@ details[open]>summary.more::before{content:'–'}
 .open dt b{color:var(--ink)}
 .open dd{margin:0;overflow-wrap:anywhere}
 .act{display:flex;flex-wrap:wrap;gap:4px 22px}
+.prog{display:block;height:8px;border-radius:4px;background:var(--bg);margin:7px 0 6px;overflow:hidden}
+.prog i{display:block;height:100%;border-radius:4px;background:var(--blue)}
+.prog i.full{background:var(--ok)}
+#dayBar{display:block;width:100%;border:0;background:none;text-align:left;padding:0;margin:0 0 10px;font-size:14px;grid-column:1/-1}
+#dayBar .prog{background:#fff;margin-bottom:0;border:1px solid var(--line);height:9px}
 .tag{font-size:12px;font-weight:600;padding:2px 7px;border-radius:6px;background:#E2F8EB;color:var(--ok);margin-left:6px;white-space:nowrap}
 #mapBox{height:calc(100dvh - 260px);min-height:340px;border-radius:14px;border:1px solid var(--line);background:#E3E9F1;z-index:0}
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;margin-bottom:8px}
@@ -223,6 +228,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
 
   <section id="v-add" hidden>
     <div id="photoWait"></div>
+    <button type="button" id="dayBar" data-act="myDay"></button>
     <form id="form" novalidate>
       <div class="card">
         <div class="route" id="route"></div>
@@ -374,7 +380,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
   function logout() {
     ['bdtt_code', 'bdtt_data', 'bdtt_area', 'bdtt_street'].forEach(function (k) { remember(k, ''); }); code = ''; D = null;
     ['nav', '#reload', '#menu', '#filterBar', '#v-add', '#v-stats', '#v-map', '#v-list'].forEach(function (x) { $(x).hidden = true; });
-    ['#v-stats', '#listBox', '#onStreet', '#route', '#recent', '#streetList'].forEach(function (x) { $(x).innerHTML = ''; });
+    ['#v-stats', '#listBox', '#onStreet', '#route', '#recent', '#streetList', '#dayBar'].forEach(function (x) { $(x).innerHTML = ''; });
     if (layer) layer.clearLayers();
     photoCache = {}; jobs = {}; if (window.caches) caches.delete('bdtt-anh').catch(function () {});
     $('#menu').open = false; form.reset(); form.area.value = ''; $('#fArea').value = ''; $('#fType').value = ''; $('#login').reset(); askCode();
@@ -409,7 +415,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
   function show(t) {
     tab = t;
     ['add', 'stats', 'map', 'list'].forEach(function (x) { $('#v-' + x).hidden = x !== t; });
-    $('#filterBar').hidden = t === 'add';
+    $('#filterBar').hidden = t === 'add' || (t === 'stats' && ckOn);
     document.querySelectorAll('nav button').forEach(function (b) { if (b.dataset.tab === t) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     render();
   }
@@ -507,7 +513,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     var keep = pick.type;
     ['name', 'houseNo', 'phone', 'expiry', 'note'].forEach(function (n) { form.elements[n].value = ''; });
     $('#swOther').value = '';
-    pick = { type: keep || '' }; shopId = newId(); editing = null; gps = null; gpsRun++; allTypes = false; photo = undefined; preview = '';
+    pick = { type: keep || '' }; shopId = newId(); editing = null; gps = null; gpsRun++; allTypes = false; photo = undefined; proof = null; preview = '';
     $('#editBar').hidden = true; $('#saveBtn').textContent = 'Lưu quán'; $('#more').open = false;
     complain(); drawChips(); drawGps(); drawPhoto(); $('#wardMsg').innerHTML = '';
   }
@@ -549,7 +555,8 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
   // ---- Ảnh bảng hiệu ----
   // photo: undefined là không đổi, '' là bỏ ảnh, còn lại là ảnh mới (JPEG base64).
   // Quán lưu trước, ảnh gửi ngầm sau. Ảnh chưa gửi được nằm trong máy, tự gửi lại khi mở app hoặc có mạng.
-  var photo, preview = '', jobs = {}, photoCache = {}, waiting = [], sending = false, sendErr = '';
+  // proof là bằng chứng gửi kèm ảnh: chụp tại chỗ hay không, lúc nào, ở đâu, dấu nhận dạng ảnh.
+  var photo, proof = null, preview = '', jobs = {}, photoCache = {}, waiting = [], sending = false, sendErr = '';
   try { waiting = JSON.parse(remember('bdtt_anh') || '[]') || []; } catch (e) {}
   function src(b64) { return 'data:image/jpeg;base64,' + b64; }
   function myWaiting() { return waiting.filter(function (w) { return D && w.by === D.me.name; }); }
@@ -605,6 +612,17 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
         function (e) { if (e.code === 1) setAuto(false); ok(null); }, { enableHighAccuracy: true, timeout: 8000, maximumAge: 10000 });
     });
   }
+  // Dấu ảnh 128 bit: thu về 17x8 điểm xám rồi so độ sáng hai điểm cạnh nhau. Cùng một ảnh thì dấu gần như y hệt, dù nén lại hay đổi cỡ.
+  function imageHash(base) {
+    var c = document.createElement('canvas'), W = base.width, H = base.height, w = W, h = H, out = '', from = base;
+    while (w > 68 || h > 32) { // thu từ từ cho mịn
+      w = Math.max(17, w >> 1); h = Math.max(8, h >> 1); var t = document.createElement('canvas'); t.width = w; t.height = h; t.getContext('2d').drawImage(from, 0, 0, w, h); from = t;
+    }
+    c.width = 17; c.height = 8; var g = c.getContext('2d'); g.drawImage(from, 0, 0, 17, 8);
+    var d = g.getImageData(0, 0, 17, 8).data, nib = 0, ones = 0, lum = function (i) { return d[i * 4] * 3 + d[i * 4 + 1] * 6 + d[i * 4 + 2]; };
+    for (var y = 0, n = 0; y < 8; y++) for (var x = 0; x < 16; x++, n++) { var on = lum(y * 17 + x) > lum(y * 17 + x + 1) + 10 ? 1 : 0; ones += on; nib = nib << 1 | on; if (n % 4 === 3) { out += nib.toString(16); nib = 0; } }
+    return ones < 12 ? '' : out; // ảnh tối hoặc trơn, không đủ nét để so
+  }
   // Mở ảnh và thu nhỏ một lần, trả về hàm in dấu để in lại được khi có định vị.
   function shrink(file, url) {
     return new Promise(function (ok, no) {
@@ -613,12 +631,12 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
       im.onload = function () {
         var k = Math.min(1, 1280 / Math.max(im.naturalWidth, im.naturalHeight)), base = document.createElement('canvas'), W = base.width = Math.round(im.naturalWidth * k), H = base.height = Math.round(im.naturalHeight * k);
         var b = base.getContext('2d'); b.fillStyle = '#fff'; b.fillRect(0, 0, W, H); b.drawImage(im, 0, 0, W, H);
-        ok(function (info) {
+        ok({ hash: imageHash(base), print: function (info) {
           var c = document.createElement('canvas'), q = .75, out; c.width = W; c.height = H;
           var g = c.getContext('2d'); g.drawImage(base, 0, 0); stamp(g, W, H, info);
           do { out = c.toDataURL('image/jpeg', q); q -= .15; } while (out.length > 450000 && q > .2);
           return out.split(',')[1];
-        });
+        } });
       };
       im.src = url;
     });
@@ -631,17 +649,19 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
   }
   // Ảnh hiện ngay, bản tạm dùng được liền. Có định vị thì in lại và thay bản tạm, kể cả khi quán đã lưu.
   function takePhoto(input) {
-    var f = input.files[0], id = shopId, live = input.id === 'camIn', job = {}; input.value = '';
+    var f = input.files[0], id = shopId, job = {}; input.value = '';
     if (!f) return;
+    // Máy tính và vài điện thoại cho chọn ảnh cũ ở nút chụp. Ảnh không phải vừa chụp thì coi là ảnh có sẵn.
+    var live = input.id === 'camIn' && Date.now() - f.lastModified < 180000, pf = { live: live, at: Date.now() };
     var url = URL.createObjectURL(f), c = current(), info = stampInfo(live, null, null, c), place = live && Promise.all([placeForShot(), borders()]), draft;
     jobs[id] = job; preview = url; drawPhoto();
     var mine = function () { return jobs[id] === job; };
     var end = function () { if (mine()) delete jobs[id]; if (id === shopId) drawPhoto(); if (D) sendShops(); };
-    shrink(f, url).then(function (print) {
+    shrink(f, url).then(function (im) {
       if (!mine()) return;
-      draft = print(info);
-      if (id === shopId) { photo = draft; preview = ''; }
-      else if (D && D.shops.some(function (s) { return s.id === id; })) queuePhoto(id, draft); // đã bấm Lưu trước khi ảnh kịp mở
+      var print = im.print; draft = print(info); pf.hash = im.hash;
+      if (id === shopId) { photo = draft; proof = pf; preview = ''; }
+      else if (D && D.shops.some(function (s) { return s.id === id; })) queuePhoto(id, draft, pf); // đã bấm Lưu trước khi ảnh kịp mở
       if (!live) return;
       drawPhoto();
       return place.then(function (r) {
@@ -652,7 +672,8 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
         if (!pos) return toast('Ảnh chưa có định vị. Cho phép vị trí rồi chụp lại nếu cần.');
         info.lines = stampInfo(true, pos, r[1], c).lines;
         var b = print(info), w = waitingFor(id), big = $('#photoBox img');
-        if (w && w.data === draft) { w.data = b; keepWaiting(); }
+        pf.lat = pos.lat; pf.lng = pos.lng; pf.acc = pos.acc;
+        if (w && w.data === draft) { w.data = b; w.proof = pf; keepWaiting(); }
         if (id === shopId && photo === draft) photo = b;
         if (big.src === src(draft)) big.src = src(b);
       });
@@ -661,9 +682,9 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
   function keepWaiting() {
     try { localStorage.setItem('bdtt_anh', JSON.stringify(waiting)); return true; } catch (e) { return false; }
   }
-  function queuePhoto(id, data) {
+  function queuePhoto(id, data, pf) {
     waiting = waiting.filter(function (w) { return w.id !== id; });
-    waiting.push({ id: id, data: data, by: D.me.name });
+    waiting.push({ id: id, data: data, by: D.me.name, proof: pf || null });
     if (!keepWaiting()) toast('Máy gần đầy bộ nhớ. Đừng đóng app khi ảnh chưa gửi xong.');
     sendPhotos();
   }
@@ -672,9 +693,9 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     if (sending || !w) return drawWait();
     sending = true; sendErr = ''; drawWait();
     var by = code, done = function () { waiting = waiting.filter(function (x) { return x !== w; }); keepWaiting(); };
-    call('apiSavePhoto', w.id, w.data).then(function (r) {
+    call('apiSavePhoto', w.id, w.data, w.proof ? Object.assign({}, w.proof, { sentAt: Date.now() }) : null).then(function (r) {
       done(); if (w.data) keepPhoto(r.photo, w.data);
-      if (D) { D.shops.forEach(function (s) { if (s.id === w.id) s.photo = r.photo; }); persist(); if (tab === 'list' || !picking) render(); }
+      if (D) { D.shops.forEach(function (s) { if (s.id === w.id) s.photo = r.photo; }); if (r.shop && !inOutbox(w.id)) put(D.shops, r.shop, function (s) { return s.id === w.id; }); persist(); if (tab !== 'map' && (tab !== 'add' || !picking)) render(); }
     }).catch(function (e) {
       // Quán đã xoá, không có quyền, ảnh hỏng: gửi lại cũng vô ích nên bỏ. Lỗi khác thì giữ lại.
       if (/Không tìm thấy|do mình nhập|Ảnh /.test(errText(e))) { done(); toast('Không lưu được ảnh. ' + errText(e)); }
@@ -714,15 +735,16 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     });
   }
   // ---- Phường xã theo vị trí ----
-  function wardAt(B, y, x) {
-    var hit = D.areas.filter(function (a) {
+  function inWard(B, area, y, x) {
       var inside = false;
-      (B.wards[a.area] || []).forEach(function (r) { r.forEach(function (i) {
+      (B.wards[area] || []).forEach(function (r) { r.forEach(function (i) {
         var l = B.lines[i < 0 ? ~i : i];
         for (var k = 1; k < l.length; k++) { var p = l[k - 1], q = l[k]; if (p[0] > y !== q[0] > y && x < (q[1] - p[1]) * (y - p[0]) / (q[0] - p[0]) + p[1]) inside = !inside; }
       }); });
       return inside;
-    })[0];
+  }
+  function wardAt(B, y, x) {
+    var hit = D.areas.filter(function (a) { return inWard(B, a.area, y, x); })[0];
     return hit ? hit.area : '';
   }
   // Khoảng cách (m) từ điểm tới đường ranh của một phường xã.
@@ -778,7 +800,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     return { area: a, street: form.street.value.trim(), list: k && a ? D.shops.filter(same) : [], st: D.streets.filter(same)[0] };
   }
   function renderAdd() {
-    var c = current(), names = {};
+    var c = current(), names = {}; drawDay();
     D.streets.concat(D.shops).forEach(function (s) { if (s.area === c.area) names[s.street] = 1; });
     $('#streetList').innerHTML = Object.keys(names).sort().map(function (n) { return '<option value="' + esc(n) + '">'; }).join('');
     $('#picker').hidden = !picking; $('#route').hidden = picking;
@@ -810,7 +832,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     var v = function (n) { return form.elements[n].value.trim(); };
     var sw = pick.software === OTHER ? $('#swOther').value.trim() : pick.software;
     var x = { id: shopId, area: v('area'), street: v('street'), name: v('name'), type: pick.type, software: sw, size: pick.size, status: pick.status,
-      houseNo: v('houseNo'), phone: v('phone'), expiry: v('expiry'), note: v('note'), lat: gps ? gps.lat : '', lng: gps ? gps.lng : '' };
+      houseNo: v('houseNo'), phone: v('phone'), expiry: v('expiry'), note: v('note'), lat: gps ? gps.lat : '', lng: gps ? gps.lng : '', acc: gps ? gps.acc : '', visitAt: Date.now() };
     var miss = [['area', 'Chọn phường, xã'], ['street', 'Nhập tuyến đường'], ['name', 'Nhập tên quán'], ['type', 'Chọn ngành'],
       ['software', pick.software === OTHER ? 'Nhập tên phần mềm' : 'Chọn phần mềm. Chưa hỏi được thì chọn Chưa rõ']].filter(function (m) { return !x[m[0]]; })[0];
     if (miss) return complain(miss[0], miss[1]);
@@ -827,16 +849,20 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     }
     // Lưu vào máy và hiện ngay, gửi lên Sheet ngầm phía sau.
     var d = new Date(), stampNow = d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) + ' ' + two(d.getHours()) + ':' + two(d.getMinutes());
-    var local = Object.assign({}, editing || { createdAt: stampNow, by: D.me.name, mine: true, photo: '' }, x, { province: provinceOf(x.area), updatedAt: stampNow, edit: true });
+    var local = Object.assign({}, editing || { createdAt: stampNow, by: D.me.name, mine: true, photo: '', c: ['', '', '', '', '', ''] }, x, { province: provinceOf(x.area), updatedAt: stampNow, edit: true });
+    if (local.c) { local.c = local.c.slice(); if (!local.c[0]) local.c[0] = fmt(d); if (!editing || +editing.lat !== +x.lat || +editing.lng !== +x.lng) local.c[2] = gps && gps.acc ? String(Math.round(gps.acc)) : ''; }
+    ['acc', 'visitAt'].forEach(function (k) { delete local[k]; });
     var before = outbox.filter(function (o) { return o.x.id === x.id; })[0];
     outbox = outbox.filter(function (o) { return o !== before; });
+    if (before && before.x.visitAt) x.visitAt = before.x.visitAt;
     outbox.push({ x: x, local: local, force: !!force, fresh: before ? before.fresh : !editing, tried: !!before && (before.tried || before === shopSending), by: D.me.name });
     if (!keepOutbox()) toast('Máy gần đầy bộ nhớ. Đừng đóng app khi quán chưa gửi xong.');
     showLocal(local); persist();
     form.street.value = x.street; picking = false;
     remember('bdtt_area', x.area); remember('bdtt_street', x.street);
-    if (photo !== undefined) queuePhoto(x.id, photo);
-    toast('Đã lưu ' + x.name); resetForm(); initFilters(); renderAdd(); window.scrollTo(0, 0);
+    if (photo !== undefined) queuePhoto(x.id, photo, proof);
+    var lack = !editing && !jobs[x.id] && lacks(proofOf(local));
+    toast('Đã lưu ' + x.name + (lack ? '. Chưa tính điểm: ' + lack.charAt(0).toLowerCase() + lack.slice(1) : '')); resetForm(); initFilters(); renderAdd(); window.scrollTo(0, 0);
     sendShops();
   }
   // ---- Quán chờ gửi ----
@@ -863,7 +889,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     if (!o) { drawWait(); return sendPhotos(); }
     shopSending = o; shopErr = ''; clearTimeout(retry); drawWait();
     var by = code;
-    call('apiSaveShop', o.x, o.force).then(function (r) {
+    call('apiSaveShop', Object.assign({}, o.x, { sentAt: Date.now() }), o.force).then(function (r) {
       if (r.duplicate) { o.bad = 'Tuyến này đã có ' + r.duplicate.name + ' (' + r.duplicate.software + ')'; o.dup = true; return; }
       outbox = outbox.filter(function (y) { return y !== o; });
       outbox.forEach(function (y) { if (y.x.id === o.x.id) y.fresh = false; }); // đã có trên Sheet
@@ -923,10 +949,132 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
       (l.length > limit ? '<button class="btn sec" data-act="more">Xem thêm</button>' : '');
   }
 
+  // ---- Check-in: chấm từng quán theo bằng chứng (ảnh chụp tại chỗ, định vị, giờ) ----
+  // Đủ ảnh và định vị thì được tính. Dấu hiệu lạ chỉ hiện cho quản lý, quản lý chốt tính hay loại.
+  var ckOn = false, ckRange = 'today', ckWho = '', BORDERS = null;
+  function fmt(ms) { var d = new Date(ms); return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) + ' ' + two(d.getHours()) + ':' + two(d.getMinutes()) + ':' + two(d.getSeconds()); }
+  function ms(t) { return new Date(String(t).replace(' ', 'T')).getTime(); }
+  function dayAgo(n) { var d = new Date(); d.setDate(d.getDate() - n); return fmt(d).slice(0, 10); }
+  function target() { return +((D.lists.chitieu || [])[0] || {}).v || 30; }
+  function range() { return ckRange === 'today' ? [dayAgo(0), dayAgo(0)] : ckRange === 'yest' ? [dayAgo(1), dayAgo(1)] : ckRange === '7' ? [dayAgo(6), dayAgo(0)] : ckRange === 'month' ? [dayAgo(0).slice(0, 8) + '01', dayAgo(0)] : [ckRange, ckRange]; }
+  function meters(a, b) { return Math.hypot((b.lat - a.lat) * 110600, (b.lng - a.lng) * 111320 * Math.cos(a.lat * Math.PI / 180)); }
+  function proofOf(s) {
+    var c = s.c || [], w = waitingFor(s.id), p = w && (w.proof || {}), live = p ? p.live && w.data : c[1];
+    return { s: s, at: c[0] || s.createdAt, shot: live ? (p ? fmt(p.at) : c[1]) : '', photo: w ? !!w.data : !!s.photo, acc: c[2], gap: p ? '' : c[3], hash: p ? p.hash || '' : c[4] || '', review: c[5] || '', lat: s.lat === '' ? null : +s.lat, lng: +s.lng, why: [] };
+  }
+  function lacks(p) { return !p.photo ? 'Chưa chụp ảnh' : !p.shot ? 'Ảnh chọn từ máy' : p.lat === null ? 'Không có định vị' : p.acc !== '' && +p.acc > 100 ? 'Định vị lệch ' + p.acc + ' m' : ''; }
+  function words32(h) { return [0, 8, 16, 24].map(function (i) { return parseInt(h.substr(i, 8), 16) | 0; }); }
+  function bits(n) { n = n - (n >>> 1 & 0x55555555); n = (n & 0x33333333) + (n >>> 2 & 0x33333333); return (n + (n >>> 4) & 0xF0F0F0F) * 0x1010101 >>> 24; }
+  function judge(from, to) {
+    var out = [], by = {}, admin = D.me.admin;
+    D.shops.forEach(function (s) {
+      if (!admin && !s.mine) return;
+      var p = proofOf(s); p.day = p.at.slice(0, 10);
+      if (p.day >= from && p.day <= to) { out.push(p); (by[s.by + '|' + p.day] = by[s.by + '|' + p.day] || []).push(p); }
+    });
+    if (admin) { suspect(out, by); }
+    out.forEach(function (p) {
+      var miss = lacks(p);
+      p.state = p.review === 'Đạt' ? 'ok' : p.review === 'Loại' ? 'loai' : miss ? 'thieu' : p.why.length ? 'xem' : 'ok';
+      if (miss) p.why.unshift(miss);
+    });
+    return out.sort(function (a, b) { return a.at < b.at ? 1 : a.at > b.at ? -1 : 0; });
+  }
+  function suspect(list, by) {
+    // Ảnh dùng lại: so dấu ảnh với mọi quán, mọi người, mọi ngày.
+    var seen = [], names = {};
+    D.shops.forEach(function (s) {
+      var o = proofOf(s); if (o.hash) seen.push([s, words32(o.hash), o.at]);
+      var k = s.area + '|' + streetKey(s.street) + '|' + key(s.name); (names[k] = names[k] || []).push(o);
+    });
+    // Trùng nhau thì chỉ nghi quán nhập sau, người nhập trước không bị vạ lây.
+    var later = function (p, o, at) { return o !== p.s && (at < p.at || (at === p.at && o.id < p.s.id)); };
+    list.forEach(function (p) {
+      var s = p.s;
+      if (p.hash) {
+        var a = words32(p.hash), t = seen.filter(function (x) { var b = x[1]; return later(p, x[0], x[2]) && bits(a[0] ^ b[0]) + bits(a[1] ^ b[1]) + bits(a[2] ^ b[2]) + bits(a[3] ^ b[3]) <= 8; })[0];
+        if (t) p.why.push('Ảnh giống quán ' + t[0].name + (t[0].by === s.by ? '' : ' của ' + t[0].by));
+      }
+      if (names[s.area + '|' + streetKey(s.street) + '|' + key(s.name)].some(function (o) { return later(p, o.s, o.at); })) p.why.push('Trùng tên quán trên tuyến');
+      if (+p.gap > 150) p.why.push('Ảnh chụp cách chỗ ghim ' + p.gap + ' m');
+      if (p.shot && Math.abs(ms(p.shot) - ms(p.at)) > 36e5) p.why.push('Ảnh chụp lúc ' + p.shot.slice(11, 16) + (p.shot.slice(0, 10) === p.day ? '' : ' ngày ' + dayVi(p.shot).slice(0, 5)) + ', khác giờ nhập');
+      var h = +p.at.slice(11, 13); if (h < 6 || h >= 22) p.why.push('Nhập ngoài giờ');
+      if (s.createdAt.slice(0, 10) > p.day) p.why.push('Gửi trễ, ngày ' + dayVi(s.createdAt).slice(0, 5) + ' mới lên Sheet');
+      if (BORDERS && p.lat !== null && provinceOf(s.area) && BORDERS.wards[s.area] && !inWard(BORDERS, s.area, p.lat, p.lng) && !fits(BORDERS, s.area, p, +p.acc)) p.why.push('Vị trí ngoài ' + s.area);
+    });
+    Object.keys(by).forEach(function (k) {
+      var l = by[k].slice().sort(function (a, b) { return ms(a.at) - ms(b.at); }), at = l.filter(function (p) { return p.lat !== null; }), still = [];
+      l.forEach(function (p, i) { if (i && ms(p.at) - ms(l[i - 1].at) < 30000) p.why.push('Nhập cách quán trước ' + Math.round((ms(p.at) - ms(l[i - 1].at)) / 1000) + ' giây'); });
+      at.forEach(function (p, i) {
+        var q = at[i - 1], m = q ? meters(q, p) : 0, h = q ? Math.max(ms(p.at) - ms(q.at), 1000) / 36e5 : 1;
+        if (m > 1000 && m / 1000 / h > 80) p.why.push('Đi ' + (m / 1000).toFixed(1).replace('.', ',') + ' km trong ' + Math.max(1, Math.round(h * 60)) + ' phút');
+        // Ngồi một chỗ: từ 5 quán trong vòng 8 m, hoặc 10 quán liền nhau không ra khỏi 15 m.
+        if (at.filter(function (o) { return meters(o, p) <= 8; }).length >= 5) still[i] = true;
+        var run = at.slice(i, i + 10);
+        if (run.length === 10 && run.every(function (o) { return meters(o, p) <= 15; })) run.forEach(function (o, j) { still[i + j] = true; });
+      });
+      at.forEach(function (p, i) { if (still[i]) p.why.push('Nhiều quán nhập cùng một chỗ đứng'); });
+    });
+  }
+  function count(l, st) { return l.filter(function (p) { return p.state === st; }).length; }
+  function prog(n, t) { return '<span class="prog"><i' + (n >= t ? ' class="full"' : '') + ' style="width:' + Math.min(100, n * 100 / t) + '%"></i></span>'; }
+  function daysOf(l) { var m = {}; l.forEach(function (p) { (m[p.day] = m[p.day] || []).push(p); }); return m; }
+  // Dòng tóm tắt của một người hoặc một ngày.
+  function ckLine(l) {
+    var t = l.slice().sort(function (a, b) { return a.at < b.at ? -1 : 1; }), out = [];
+    [['xem', 'cần xem'], ['thieu', 'chưa đủ'], ['loai', 'bị loại']].forEach(function (x) { var n = count(l, x[0]); if (n) out.push(n + ' ' + x[1]); });
+    if (t.length && t[0].day === t[t.length - 1].day) out.push(t[0].at.slice(11, 16) + ' đến ' + t[t.length - 1].at.slice(11, 16));
+    return out.join(', ');
+  }
+  function ckScore(l) { var d = Object.keys(daysOf(l)).length, n = count(l, 'ok'); return d > 1 ? [n / d, 'TB ' + String(Math.round(n * 10 / d) / 10).replace('.', ',') + '/' + target() + ' mỗi ngày'] : [n, n + '/' + target()]; }
+  function ckRow(p) {
+    var s = p.s, open = openShop === s.id, vet = D.me.admin;
+    return '<div class="item"><button type="button" data-act="shop" data-id="' + esc(s.id) + '" aria-expanded="' + open + '"><span class="row1"><span>' + esc(s.name) + '</span><span>' + p.at.slice(11, 16) + '</span></span><p>' + (p.why.length && p.state !== 'ok' ? '<strong>' + esc(p.why.join('. ')) + '</strong>' : esc([s.type, s.street].join(', '))) + '</p></button>' +
+      (!open ? '' : '<div class="open">' + signBox(s) + '<p style="margin:0 0 4px">' + esc([s.houseNo, s.street, s.area].filter(Boolean).join(', ')) + (s.phone ? ', ' + esc(s.phone) : '') + '</p><div class="act">' +
+        (vet && p.state !== 'ok' ? '<button type="button" class="link" data-act="ckSet" data-id="' + esc(s.id) + '" data-v="Đạt">Tính</button>' : '') + (vet && p.state !== 'loai' ? '<button type="button" class="link danger" data-act="ckSet" data-id="' + esc(s.id) + '" data-v="Loại">Loại</button>' : '') +
+        (p.lat !== null ? '<a class="link" target="_blank" rel="noopener" href="https://www.google.com/maps/search/?api=1&amp;query=' + p.lat + ',' + p.lng + '">Xem vị trí</a>' : '') + (vet && s.phone ? '<a class="link" href="tel:' + esc(s.phone) + '">Gọi quán</a>' : '') +
+        (!vet && p.state === 'thieu' && s.edit ? '<button type="button" class="link" data-act="edit" data-id="' + esc(s.id) + '">Sửa</button>' : '') + '</div></div>') + '</div>';
+  }
+  var ckMore = {};
+  function ckPart(l, st, title) {
+    var x = l.filter(function (p) { return p.state === st; }), max = ckMore[st] || (st === 'ok' ? 5 : 20);
+    return !x.length ? '' : '<div class="card"><div class="head"><h2>' + title + ' (' + x.length + ')</h2>' + (st === 'xem' && x.length > 1 ? '<button type="button" class="link" data-act="ckAll">Tính cả ' + x.length + '</button>' : '') + '</div>' + x.slice(0, max).map(ckRow).join('') + (x.length > max ? '<button type="button" class="btn sec" data-act="ckMore" data-v="' + st + '">Xem thêm</button>' : '') + '</div>';
+  }
+  function viewTabs() { return '<div class="tabs"><button type="button" data-act="ckView" data-v="" aria-pressed="' + !ckOn + '">Thị trường</button><button type="button" data-act="ckView" data-v="1" aria-pressed="' + ckOn + '">Check-in</button></div>'; }
+  function renderCheck() {
+    if (!BORDERS && D.me.admin) borders().then(function (B) { if (B && !BORDERS) { BORDERS = B; if (D && tab === 'stats' && ckOn) renderCheck(); } });
+    var r = range(), all = judge(r[0], r[1]), who = D.me.admin ? ckWho : D.me.name, opts = [['today', 'Hôm nay'], ['yest', 'Hôm qua'], ['7', '7 ngày'], ['month', 'Tháng này']];
+    if (!opts.some(function (o) { return o[0] === ckRange; })) opts.unshift([ckRange, dayVi(ckRange).slice(0, 5)]);
+    var out = viewTabs() + '<div class="chips quick">' + opts.map(function (o) { return '<button type="button" data-act="ckRange" data-v="' + o[0] + '" aria-pressed="' + (o[0] === ckRange) + '">' + o[1] + '</button>'; }).join('') + '</div>';
+    if (who) {
+      var l = all.filter(function (p) { return p.s.by === who; }), days = daysOf(l), sc = ckScore(l), ds = Object.keys(days).sort().reverse();
+      out += (D.me.admin ? '<button type="button" class="link" data-act="ckBack">‹ Cả đội</button>' : '') + '<div class="card"><div class="head"><h2>' + esc(who) + '</h2><b>' + sc[1] + '</b></div>' + prog(sc[0], target()) + '<p class="muted" style="margin:0">' + (l.length ? count(l, 'ok') + ' điểm được tính' + (ds.length > 1 ? ' trong ' + ds.length + ' ngày' : '') + (ckLine(l) ? ', ' + ckLine(l) : '') : 'Chưa có điểm nào.') + '</p>' +
+        (ds.length > 1 ? ds.map(function (d) { var n = count(days[d], 'ok'); return '<div class="item"><button type="button" data-act="ckRange" data-v="' + d + '"><span class="row1"><span>' + dayVi(d).slice(0, 5) + '</span><span>' + n + '/' + target() + ' ›</span></span>' + prog(n, target()) + '<p>' + ckLine(days[d]) + '</p></button></div>'; }).join('') : '') + '</div>' +
+        ckPart(l, 'xem', 'Cần xem') + ckPart(l, 'thieu', 'Chưa đủ, không tính') + ckPart(l, 'loai', 'Đã loại') + ckPart(l, 'ok', 'Được tính');
+    } else {
+      var team = {}; (D.team || []).forEach(function (n) { team[n] = []; }); all.forEach(function (p) { (team[p.s.by] = team[p.s.by] || []).push(p); });
+      var rows = Object.keys(team).map(function (n) { return [n, team[n], ckScore(team[n])]; }).sort(function (a, b) { return b[2][0] - a[2][0] || b[1].length - a[1].length; }), went = rows.filter(function (x) { return x[1].length; }).length;
+      out += '<div class="card"><div class="big"><b>' + count(all, 'ok') + '</b><span>điểm được tính, ' + went + '/' + rows.length + ' người có đi</span></div>' + (count(all, 'xem') ? '<p class="msg warn" style="margin:10px 0 0">' + count(all, 'xem') + ' điểm nghi vấn, chưa tính. Bấm vào tên để xem.</p>' : '') + '</div><div class="card">' +
+        (rows.map(function (x) { var n = Object.keys(daysOf(x[1])).length; return '<div class="item"><button type="button" data-act="ckWho" data-v="' + esc(x[0]) + '"><span class="row1"><span>' + esc(x[0]) + '</span><span>' + x[2][1] + ' ›</span></span>' + prog(x[2][0], target()) + '<p>' + (x[1].length ? [n > 1 ? n + ' ngày, ' + count(x[1], 'ok') + ' điểm' : '', ckLine(x[1])].filter(Boolean).join(', ') : 'Chưa đi điểm nào') + '</p></button></div>'; }).join('') || '<p class="muted" style="margin:0">Chưa có sale nào.</p>') + '</div>';
+    }
+    $('#v-stats').innerHTML = out;
+  }
+  function drawDay() {
+    var l = judge(dayAgo(0), dayAgo(0)).filter(function (p) { return p.s.mine; }), n = count(l, 'ok'), rest = l.length - n;
+    $('#dayBar').innerHTML = '<span class="row1"><span>Hôm nay ' + n + '/' + target() + ' điểm</span><span>' + (rest ? rest + ' chưa tính' : '') + ' ›</span></span>' + prog(n, target());
+  }
+  function review(ids, v) {
+    var hit = D.shops.filter(function (s) { return ids.indexOf(s.id) >= 0 && s.c; }), was = hit.map(function (s) { return s.c[5]; });
+    if (hit.some(function (s) { return inOutbox(s.id); })) return toast('Quán đang gửi. Đợi vài giây rồi duyệt.');
+    hit.forEach(function (s) { s.c[5] = v; }); openShop = ''; renderCheck();
+    call('apiReview', ids, v).then(function () { persist(); }).catch(function (e) { hit.forEach(function (s, i) { s.c[5] = was[i]; }); toast(errText(e)); render(); });
+  }
+
   // ---- Thống kê ----
   function renderStats() {
+    if (ckOn) return renderCheck();
     var L = filtered(), n = L.length, box = $('#v-stats'), A = $('#fArea').value, wards = A.slice(0, 2) === 'd:', streets = A && !/^[pd]:/.test(A);
-    var back = streets || wards ? '<button class="link" data-act="back">‹ ' + (wards ? 'Mọi khu vực' : esc(districtOf(A))) + '</button>' : '';
+    var back = viewTabs() + (streets || wards ? '<button class="link" data-act="back">‹ ' + (wards ? 'Mọi khu vực' : esc(districtOf(A))) + '</button>' : '');
     if (!n) { box.innerHTML = back + '<div class="card"><p class="muted" style="margin:0">Chưa có quán nào ở đây.</p></div>'; return; }
     var sts = D.streets.filter(inPlace), done = sts.filter(function (s) { return s.done; }).length;
     var groups = {}; L.forEach(function (s) { var k = streets ? s.street : wards ? s.area : districtOf(s.area); (groups[k] = groups[k] || []).push(s); });
@@ -1101,6 +1249,17 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     mapList: function (b) { map.closePopup(); $('#fArea').value = b.dataset.k; $('#fStreet').value = ''; limit = 40; initFilters(); show('list'); },
     drill: function (b) { openGroup = ''; $('#fArea').value = b.dataset.k; initFilters(); renderStats(); window.scrollTo(0, 0); },
     back: function () { var A = $('#fArea').value; $('#fArea').value = A.slice(0, 2) === 'd:' ? '' : 'd:' + districtOf(A); $('#fStreet').value = ''; initFilters(); renderStats(); window.scrollTo(0, 0); },
+    ckView: function (b) { ckOn = !!b.dataset.v; ckWho = ''; openShop = ''; show('stats'); },
+    ckRange: function (b) { ckRange = b.dataset.v; openShop = ''; ckMore = {}; renderCheck(); },
+    ckWho: function (b) { ckWho = b.dataset.v; openShop = ''; ckMore = {}; renderCheck(); window.scrollTo(0, 0); },
+    ckBack: function () { ckWho = ''; renderCheck(); window.scrollTo(0, 0); },
+    ckMore: function (b) { ckMore[b.dataset.v] = 9999; renderCheck(); },
+    ckSet: function (b) { review([b.dataset.id], b.dataset.v); },
+    ckAll: function (b) {
+      if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Tính hết thật?'; return; }
+      var r = range(); review(judge(r[0], r[1]).filter(function (p) { return p.s.by === ckWho && p.state === 'xem'; }).map(function (p) { return p.s.id; }).slice(0, 300), 'Đạt');
+    },
+    myDay: function () { ckOn = true; ckRange = 'today'; ckWho = D.me.name; openShop = ''; ckMore = {}; show('stats'); window.scrollTo(0, 0); },
     drillStreet: function (b) { $('#fStreet').value = b.dataset.k; quick = ''; $('#q').value = ''; show('list'); window.scrollTo(0, 0); },
     del: function (b) {
       if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Xoá thật?'; return; }
