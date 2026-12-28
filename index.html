@@ -220,7 +220,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
     <p class="muted" style="margin:0 0 12px">Dùng mail Sapo. Chỉ cần đăng nhập một lần trên máy này.</p>
     <div id="loginMsg" role="alert"></div>
     <div id="gBtn"></div>
-    <details id="byCode"><summary class="more">Dùng mã đăng nhập</summary>
+    <details id="byCode" hidden><summary class="more">Dùng mã đăng nhập</summary>
       <label class="f"><span class="lbl">Mã đăng nhập</span><input name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCDE-23456"></label>
       <button class="btn sec">Vào bằng mã</button>
     </details>
@@ -366,7 +366,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
       remember('bdtt_code', code); use(d); persist(); return true;
     }).catch(function (e) {
       if (by !== code) return;
-      if (badCode(e)) { logout(); return askCode('Mã không đúng hoặc đã đổi. Đăng nhập lại giúp nhé.'); }
+      if (badCode(e)) { logout(); return askCode($('#byCode').hidden ? 'Phiên đăng nhập hết hiệu lực. Đăng nhập lại giúp nhé.' : 'Mã không đúng hoặc đã đổi. Đăng nhập lại giúp nhé.'); }
       if (D) return toast(errText(e));
       $('#loading').innerHTML = esc(errText(e)) + ' <button class="link" data-act="reload">Thử lại</button>';
     }).then(function (ok) { $('#reload').classList.remove('busy'); return ok; });
@@ -392,10 +392,12 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
   }
   // Đăng nhập Google. Trình duyệt trong Zalo, Facebook bị Google chặn nên chỉ đường mở bằng Chrome, Safari.
   var GOOGLE_CLIENT = '247324560067-jri4u6gdnkq0cqnaup4b2uumv361eeas.apps.googleusercontent.com';
+  // Ô nhập mã là đường dự phòng: chỉ hiện khi nút Google không tải được, hoặc mở link có đuôi #ma.
+  function showCode() { $('#byCode').hidden = false; $('#byCode').open = true; }
   function googleButton() {
+    if (location.hash === '#ma') showCode();
     if (/Zalo|FBAN|FBAV|Instagram|; wv\)/i.test(navigator.userAgent)) {
-      $('#gBtn').innerHTML = '<div class="msg warn">Google không cho đăng nhập trong Zalo hoặc Facebook. Bấm dấu ba chấm ở góc màn hình, chọn mở bằng trình duyệt.</div>';
-      $('#byCode').open = true; return;
+      $('#gBtn').innerHTML = '<div class="msg warn">Google không cho đăng nhập trong Zalo hoặc Facebook. Bấm dấu ba chấm ở góc màn hình, chọn mở bằng trình duyệt.</div>'; return;
     }
     if (googleButton.on) return;
     googleButton.on = true; $('#gBtn').innerHTML = '<p class="muted">Đang tải nút đăng nhập…</p>';
@@ -405,7 +407,7 @@ dialog{margin:auto;border-radius:16px;max-width:520px}
       $('#gBtn').innerHTML = '';
       google.accounts.id.renderButton($('#gBtn'), { theme: 'filled_blue', size: 'large', text: 'signin_with', locale: 'vi', width: Math.min(360, $('#gBtn').clientWidth || 300) });
     };
-    s.onerror = function () { googleButton.on = false; $('#gBtn').innerHTML = '<div class="msg warn">Không tải được nút Google. Kiểm tra mạng rồi mở lại, hoặc dùng mã.</div>'; $('#byCode').open = true; };
+    s.onerror = function () { googleButton.on = false; $('#gBtn').innerHTML = '<div class="msg warn">Không tải được nút Google. Kiểm tra mạng rồi mở lại, hoặc dùng mã quản lý cấp.</div>'; showCode(); };
     document.head.appendChild(s);
   }
   function googleLogin(token) {
