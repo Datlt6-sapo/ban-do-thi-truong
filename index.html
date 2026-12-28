@@ -93,6 +93,16 @@ textarea{min-height:64px;resize:vertical;display:block}
 .dup button{flex:none;min-height:42px;border:0;border-radius:10px;background:var(--blue-d);color:#fff;font-weight:600;padding:0 14px}
 .where{display:flex;gap:8px;margin:-6px 0 16px;font-size:14px;font-weight:500}
 .where svg{width:18px;height:18px;margin-top:1px;color:var(--ok)}
+.item p.hen{color:var(--blue-d);font-weight:600}
+.item p.hen.now{color:#8A5200}
+.item p.hen.late{color:var(--red)}
+.pickbtn.hen{margin:14px 0 10px}
+.pickbtn.hen svg{color:var(--blue-d)}
+.pickbtn.hen span{flex:1}
+nav button{position:relative}
+nav .num{position:absolute;top:6px;left:calc(50% + 5px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--red);color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center}
+#henBox .grid{margin-bottom:14px}
+#henTitle small{display:block;font-size:14px;font-weight:500;color:var(--muted);letter-spacing:0}
 .savebar .row{display:flex;gap:10px}
 .gps{flex:none;width:auto;display:flex;align-items:center;gap:6px;font-size:15px;padding:0 13px}
 .gps.on{color:var(--ok);border-color:var(--ok)}
@@ -172,8 +182,8 @@ details[open]>summary.more::before{content:'–'}
 .open dt b{color:var(--ink)}
 .open dd{margin:0;overflow-wrap:anywhere}
 .act{display:flex;flex-wrap:wrap;gap:4px 22px}
-.tiles{display:flex;gap:6px;margin-top:10px}
-.tiles>*{flex:1 1 0;min-width:0;min-height:62px;border:0;border-radius:12px;background:var(--bg);color:var(--blue-d);font-size:13px;font-weight:600;text-decoration:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:4px 2px;text-align:center;line-height:1.2}
+.tiles{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:10px}
+.tiles>*{min-width:0;min-height:62px;border:0;border-radius:12px;background:var(--bg);color:var(--blue-d);font-size:13px;font-weight:600;text-decoration:none;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:4px 2px;text-align:center;line-height:1.2}
 .tiles>.main{background:var(--blue-d);color:#fff}
 .tiles>.danger{color:var(--red)}
 .prog{display:block;height:8px;border-radius:4px;background:var(--bg);margin:7px 0 6px;overflow:hidden}
@@ -293,6 +303,7 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
 <symbol id="i-call" viewBox="0 0 24 24"><path d="M5 4h4l1.500 5-2.300 1.500a12 12 0 0 0 5.300 5.300L15 13.500l5 1.500v4a1.500 1.500 0 0 1-1.600 1.500A15.500 15.500 0 0 1 3.500 5.600 1.500 1.500 0 0 1 5 4z"/></symbol>
 <symbol id="i-way" viewBox="0 0 24 24"><path d="M20.500 3.500L3.500 10.500l7 3 3 7z"/></symbol>
 <symbol id="i-pen" viewBox="0 0 24 24"><path d="M4 20l1-4.500L16 4.500l3.500 3.500L8.500 19z"/></symbol>
+<symbol id="i-cal" viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 10.500h16M8.500 3.500V8M15.500 3.500V8"/></symbol>
 <symbol id="i-bin" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6.500 7l1 13h9l1-13"/></symbol>
 </svg>
 <header><div class="bar"><button class="ico" id="backBtn" data-act="leave" aria-label="Quay lại" hidden><svg class="i"><use href="#i-back"/></svg></button><h1 id="title">Bản đồ thị trường</h1>
@@ -302,7 +313,7 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
     <div><p id="meName"></p><a id="sheetLink" target="_blank" rel="noopener" hidden>Mở Sheet tổng</a><button data-act="logout">Thoát</button></div></details>
 </div></header>
 <nav aria-label="Chuyển trang" hidden>
-  <button data-tab="home"><svg class="i"><use href="#i-home"/></svg>Hôm nay</button>
+  <button data-tab="home"><svg class="i"><use href="#i-home"/></svg>Hôm nay<i class="num" id="henNum" style="font-style:normal" hidden></i></button>
   <button data-tab="list"><svg class="i"><use href="#i-shop"/></svg>Quán</button>
   <button data-tab="add" class="go"><span><svg class="i"><use href="#i-cam"/></svg></span>Check-in</button>
   <button data-tab="map"><svg class="i"><use href="#i-map"/></svg>Bản đồ</button>
@@ -349,6 +360,7 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
         <div class="f" data-need="type"><div class="lbl" id="l-type">Ngành</div><div class="tabs" id="typeTabs" style="margin-bottom:8px"></div><div class="chips" data-chip="type" role="group" aria-labelledby="l-type"></div></div>
         <div class="f" data-need="software" style="margin-bottom:4px"><div class="lbl" id="l-sw">Đang dùng phần mềm</div><div class="chips" data-chip="software" role="group" aria-labelledby="l-sw"></div>
           <input id="swOther" aria-label="Tên phần mềm" placeholder="Tên phần mềm" maxlength="40" style="margin-top:8px" hidden></div>
+        <button type="button" class="pickbtn hen" id="henBtn" data-act="hen"></button>
         <details id="more"><summary class="more">SĐT, hạn phần mềm, ghi chú</summary>
           <div class="two">
             <label class="f"><span class="lbl">SĐT</span><input name="phone" type="tel" maxlength="16"></label>
@@ -391,6 +403,14 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
 <dialog id="areas" aria-labelledby="areasTitle">
   <div class="head"><h2 id="areasTitle">Chọn khu vực</h2><button type="button" class="link" data-act="closeAreas">Đóng</button></div>
   <div class="tabs" id="areaTabs"></div><input id="areaQ" type="search" placeholder="Tìm phường, xã" aria-label="Tìm phường, xã" autocomplete="off" style="margin-bottom:10px"><div class="grid" id="areaGrid"></div>
+</dialog>
+<dialog id="henBox" aria-labelledby="henTitle">
+  <div class="head"><h2 id="henTitle">Hẹn quay lại</h2><button type="button" class="link" data-act="henClose">Đóng</button></div>
+  <div class="grid" id="henDays"></div>
+  <label class="f"><span class="lbl">Ngày khác</span><input type="date" id="henDate"></label>
+  <label class="f"><span class="lbl">Nội dung</span><input id="henNote" maxlength="200" autocomplete="off" placeholder="VD: gặp chị Lan, báo giá" enterkeyhint="done"></label>
+  <button type="button" class="btn" id="henSave" data-act="henSave">Lưu hẹn</button>
+  <button type="button" class="link danger" id="henDrop" data-act="henDrop" style="width:100%;justify-content:center;margin-top:6px">Bỏ hẹn</button>
 </dialog>
 <dialog id="photoBox" aria-label="Ảnh bảng hiệu"><img alt="Ảnh bảng hiệu"><button type="button" class="btn" data-act="closePhoto">Đóng</button></dialog>
 <div id="toast" role="status" hidden></div>
@@ -533,7 +553,8 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
     render();
   }
   window.addEventListener('popstate', function () { if (D && tab === 'add') { show(prev); window.scrollTo(0, prevY); } });
-  function render() { if (D && tab) { drawDay(); ({ home: renderHome, add: renderAdd, stats: renderStats, map: renderMap, list: renderList })[tab](); } }
+  function drawHenNum() { var t = dayAgo(0), n = allHen().filter(function (h) { return h.date <= t; }).length; $('#henNum').hidden = !n; $('#henNum').textContent = n; }
+  function render() { if (D && tab) { drawDay(); drawHenNum(); ({ home: renderHome, add: renderAdd, stats: renderStats, map: renderMap, list: renderList })[tab](); } }
   function icon(n) { return '<svg class="i"><use href="#i-' + n + '"/></svg>'; }
 
   // ---- Hôm nay ----
@@ -550,10 +571,14 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
       (admin ? num(team.filter(function (x) { return x[1].length; }).length + '/' + team.length, 'người đi') + num(back, 'ghé lại') + num(count(l, 'xem'), 'cần xem') : num(n - back, 'quán mới') + num(back, 'ghé lại') + num(l.length - n, 'chưa tính')) + '</div></div></button>';
     out += '<div class="card"><div class="route"><div class="pin">' + icon('pin') + '</div><div>' + (has ? '<b>' + esc(c.street) + '</b><span class="muted">' + esc(short(c.area)) + (c.list.length ? ', ' + c.list.length + ' quán' : '') + '</span></div><button type="button" class="link" data-act="goPick">Đổi tuyến</button>' : '<b>Chưa chọn tuyến</b><span class="muted">Chọn đường sẽ đi hôm nay</span></div>') + '</div>' +
       '<button type="button" class="btn" data-tab="add">' + (has ? icon('cam') + 'Check-in quán mới' : 'Chọn tuyến') + '</button></div>';
+    // Hẹn tới ngày và quá hẹn. Quản lý thấy cả hẹn của đội.
+    var hens = allHen(), today = dayAgo(0), now = hens.filter(function (h) { return h.date <= today; }), soon = hens.length - now.length, seen = {};
+    var henShops = now.map(function (h) { return h.s; }).filter(function (s) { if (seen[s.id]) return false; return seen[s.id] = true; });
+    if (hens.length) out += '<div class="card"><div class="head"><h2>' + (now.length ? 'Tới hẹn (' + now.length + ')' : 'Hôm nay không có hẹn') + '</h2>' + (soon || henShops.length > 5 ? '<button type="button" class="link" data-act="henList">' + (soon ? soon + ' hẹn sắp tới' : 'Xem hết') + '</button>' : '') + '</div>' + henShops.slice(0, 5).map(function (s) { return shopRow(s); }).join('') + '</div>';
     if (admin) out += '<div class="card"><h2>Đội sale</h2>' + teamRows(team) + '</div>';
     // Quán cùng phường, xã đáng quay lại: sắp hết hạn phần mềm hoặc chưa dùng gì, và đã 7 ngày chưa ai tới.
     var last = {}, old = dayAgo(7); (D.visits || []).forEach(function (v) { var d = proofOf(v).at; if (!(last[v.shop] > d)) last[v.shop] = d; });
-    var due = !has ? [] : D.shops.filter(function (s) { return s.area === c.area && (expiring(s) || group(s.software) === 'chua') && (last[s.id] || proofOf(s).at).slice(0, 10) <= old; })
+    var due = !has ? [] : D.shops.filter(function (s) { return s.area === c.area && !hens.some(function (h) { return h.shop === s.id; }) && (expiring(s) || group(s.software) === 'chua') && (last[s.id] || proofOf(s).at).slice(0, 10) <= old; })
       .sort(function (a, b) { return expiring(b) - expiring(a) || (streetKey(b.street) === streetKey(c.street)) - (streetKey(a.street) === streetKey(c.street)); }).slice(0, 3);
     if (due.length) out += '<div class="card"><h2>Nên ghé lại gần đây</h2>' + due.map(function (s) { return shopRow(s); }).join('') + '</div>';
     if (!admin || l.some(function (p) { return p.s.mine; })) {
@@ -657,13 +682,13 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
     $('#swOther').value = '';
     pick = { type: keep || '' }; shopId = newId(); editing = null; gps = null; gpsRun++; allTypes = false; photo = undefined; proof = null; preview = '';
     $('#editBar').hidden = true; $('#saveBtn').textContent = 'Lưu quán'; $('#more').open = false;
-    complain(); drawChips(); drawGps(); drawPhoto(); $('#wardMsg').innerHTML = '';
+    formHen = null; drawHen(); complain(); drawChips(); drawGps(); drawPhoto(); $('#wardMsg').innerHTML = '';
   }
   function startEdit(id) {
     var s = D.shops.filter(function (x) { return x.id === id; })[0];
     if (!s) return;
     resetForm();
-    editing = s; shopId = s.id;
+    editing = s; shopId = s.id; formHen = henOf(s.id); drawHen();
     ['area', 'street', 'name', 'houseNo', 'phone', 'expiry', 'note'].forEach(function (n) { form.elements[n].value = s[n]; });
     dropGoneArea(); picking = !form.area.value;
     var known = D.lists.phanmem.some(function (x) { return x.v === s.software; });
@@ -744,7 +769,7 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
   // Đang nhập dở mà nhận ra quán cũ: ảnh vừa chụp dùng luôn cho lần ghé lại, khỏi chụp lần nữa.
   function visitWithPhoto(s) {
     var id = newId(), at = proof.at, v = { id: id, shop: s.id, name: s.name, type: s.type, area: s.area, street: s.street, lat: proof.lat, lng: proof.lng, createdAt: fmt(at).slice(0, 16), photo: '', by: D.me.name, mine: true, c: [fmt(at), fmt(at), String(Math.round(proof.acc || 0)), '', '', ''] };
-    showVisit(v); queuePhoto(id, photo, proof, v); resetForm(); persist(); toast('Đã ghé lại ' + s.name); render(); window.scrollTo(0, 0);
+    showVisit(v); queuePhoto(id, photo, proof, v); passHen(s.id); resetForm(); persist(); toast('Đã ghé lại ' + s.name); render(); window.scrollTo(0, 0);
   }
   var HERE = 'Lấy theo vị trí của tôi';
   function setAuto(on) { gpsAuto = on; remember('bdtt_gps', on ? '1' : ''); }
@@ -896,6 +921,65 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
       });
     }).catch(function () { if (!mine()) return; if (id === shopId) preview = ''; toast('Không đọc được ảnh này. Chụp lại giúp nhé.'); }).then(function () { URL.revokeObjectURL(url); end(); });
   }
+  // ---- Hẹn quay lại quán ----
+  // Hẹn lưu vào máy trước (henQ), gửi ngầm sau như quán. date rỗng là bỏ hẹn. Ghé lại từ ngày hẹn trở đi thì hẹn coi như xong.
+  var henQ = [], henSending = null, henErr = '', henTry = 0, henFor = '', formHen = null;
+  try { henQ = JSON.parse(remember('bdtt_hen') || '[]') || []; } catch (e) {}
+  function keepHen() { remember('bdtt_hen', JSON.stringify(henQ)); }
+  function myHenQ() { return henQ.filter(function (h) { return D && h.by === D.me.name; }); }
+  function allHen() {
+    var q = myHenQ(), l = (D.hen || []).filter(function (h) { return !(h.mine && q.some(function (x) { return x.shop === h.shop; })); }).concat(q.filter(function (h) { return h.date; }).map(function (h) { return { shop: h.shop, date: h.date, note: h.note, by: h.by, mine: true }; }));
+    var been = {}; (D.visits || []).forEach(function (v) { var k = v.shop + '|' + v.by, d = proofOf(v).at.slice(0, 10); if (!(been[k] > d)) been[k] = d; });
+    var by = {}; D.shops.forEach(function (s) { by[s.id] = s; });
+    return l.filter(function (h) { h.s = by[h.shop]; return h.s && !(been[h.shop + '|' + h.by] >= h.date); }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
+  }
+  function henOf(id) { return allHen().filter(function (h) { return h.shop === id && h.mine; })[0] || null; }
+  function weekday(d) { return WEEK[new Date(d + 'T12:00').getDay()]; }
+  function henWhen(h) {
+    var t = dayAgo(0), n = Math.round((new Date(h.date + 'T12:00') - new Date(t + 'T12:00')) / 864e5);
+    return n < 0 ? 'Quá hẹn ' + -n + ' ngày' : n === 0 ? 'Hẹn hôm nay' : n === 1 ? 'Hẹn ngày mai' : 'Hẹn ' + weekday(h.date).toLowerCase() + ', ' + dayVi(h.date).slice(0, 5);
+  }
+  function henLine(h) { var t = dayAgo(0); return '<p class="hen' + (h.date < t ? ' late' : h.date === t ? ' now' : '') + '">' + esc(henWhen(h) + (h.mine ? '' : ', ' + h.by) + (h.note ? ': ' + h.note : '')) + '</p>'; }
+  function setHen(id, date, note) {
+    henQ = henQ.filter(function (h) { return !(h.shop === id && h.by === D.me.name); }); henQ.push({ shop: id, date: date, note: note || '', by: D.me.name }); keepHen(); sendHen();
+  }
+  function sendHen() {
+    var h = myHenQ().filter(function (x) { return !inOutbox(x.shop); })[0]; // quán mới lên Sheet trước, hẹn theo sau
+    if (henSending || !h) return drawWait();
+    henSending = h; henErr = ''; clearTimeout(henTry); drawWait();
+    var by = code, drop = function () { henQ = henQ.filter(function (x) { return x !== h; }); keepHen(); };
+    call('apiRemind', h.shop, h.date, h.note).then(function (r) {
+      drop(); if (!D || by !== code) return;
+      D.hen = (D.hen || []).filter(function (x) { return !(x.mine && x.shop === h.shop); }); if (r.hen) D.hen.push(r.hen); persist();
+    }).catch(function (e) {
+      var m = errText(e);
+      if (/Không tìm thấy|không hợp lệ/.test(m)) { drop(); toast('Không lưu được hẹn. ' + m); } else { henErr = m; henTry = setTimeout(sendHen, 30000); }
+    }).then(function () { henSending = null; if (henErr) drawWait(); else sendHen(); });
+  }
+  // Hẹn chọn trong lúc nhập: chuyển sang quán vừa lưu hoặc vừa ghé lại, nếu có đổi.
+  function passHen(id) { var h = formHen, was = henOf(id); if (h && (h.date !== (was ? was.date : '') || h.note !== (was ? was.note : ''))) setHen(id, h.date, h.note); }
+  function drawHen() {
+    var h = formHen;
+    $('#henBtn').innerHTML = icon('cal') + '<span>' + (h && h.date ? esc(henWhen(h) + (h.note ? ': ' + h.note : '')) : 'Hẹn quay lại') + '</span>';
+  }
+  function dayOn(n) { return dayAgo(-n); }
+  // Mở bảng chọn ngày: cho quán đang nhập (id rỗng) hoặc quán có sẵn.
+  function openHen(id) {
+    var h = id ? henOf(id) : formHen, s = id && D.shops.filter(function (x) { return x.id === id; })[0]; henFor = id || '';
+    $('#henTitle').innerHTML = 'Hẹn quay lại' + (s ? '<small>' + esc(s.name) + '</small>' : ''); $('#henDate').min = dayOn(1); $('#henDate').max = dayOn(365);
+    $('#henDate').value = h && h.date || ''; $('#henNote').value = h && h.note || ''; $('#henDrop').hidden = !(h && h.date); drawHenDays(); $('#henBox').showModal();
+  }
+  function drawHenDays() {
+    var v = $('#henDate').value; $('#henSave').disabled = !(v >= dayOn(1) && v <= dayOn(365));
+    $('#henDays').innerHTML = [[1, 'Ngày mai'], [2, 'Ngày kia'], [3, '3 ngày nữa'], [7, 'Tuần sau'], [14, '2 tuần nữa'], [30, '1 tháng nữa']].map(function (x) {
+      var d = dayOn(x[0]); return '<button type="button" data-act="henDay" data-v="' + d + '" aria-pressed="' + (d === v) + '">' + x[1] + '<small>' + weekday(d) + ', ' + dayVi(d).slice(0, 5) + '</small></button>';
+    }).join('');
+  }
+  function takeHen(date, note) {
+    $('#henBox').close();
+    if (!henFor) { formHen = { date: date, note: note, mine: true }; return drawHen(); }
+    setHen(henFor, date, note); render(); toast(date ? 'Đã h' + henWhen({ date: date }).slice(1) : 'Đã bỏ hẹn');
+  }
   // ---- Ghé lại quán đã có: chụp một tấm tại quán là xong ----
   var visitShop = null, visitForm = false;
   function showVisit(v) { put(D.visits, v, function (x) { return x.id === v.id; }); }
@@ -914,7 +998,7 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
       if (!D) return;
       pf.hash = im.hash;
       var v = { id: id, shop: s.id, name: s.name, type: s.type, area: s.area, street: s.street, lat: '', lng: '', createdAt: fmt(at).slice(0, 16), photo: '', by: D.me.name, mine: true, c: [fmt(at), fmt(at), '', '', '', ''] };
-      var draft = im.print(info); showVisit(v); queuePhoto(id, draft, pf, v); if (visitForm && tab === 'add' && !editing) resetForm(); persist(); toast('Đã ghé lại ' + s.name); render();
+      var draft = im.print(info); showVisit(v); queuePhoto(id, draft, pf, v); if (visitForm && tab === 'add' && !editing) { passHen(s.id); resetForm(); } persist(); toast('Đã ghé lại ' + s.name); render();
       return place.then(function (r) {
         var pos = r[0], w = waitingFor(id); if (!w || !D) return;
         if (!pos) return toast('Chưa tính điểm: không có định vị. Cho phép vị trí rồi ghé lại lần nữa.');
@@ -955,8 +1039,8 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
   }
   function drawWait() {
     var mine = myOutbox(), bad = mine.filter(function (o) { return o.bad; }), n = mine.length - bad.length, p = myWaiting().filter(function (w) { var o = inOutbox(w.visit ? w.visit.shop : w.id); return !o || !o.bad; }).length;
-    var what = [n && n + ' quán', p && p + ' ảnh'].filter(Boolean).join(', ');
-    $('#photoWait').innerHTML = (!what ? '' : shopSending || sending ? '<p class="muted" style="margin:0 0 10px">Đang gửi ' + what + ', cứ nhập tiếp.</p>' :
+    var hn = myHenQ().filter(function (h) { var o = inOutbox(h.shop); return !o || !o.bad; }).length, what = [n && n + ' quán', p && p + ' ảnh', hn && hn + ' hẹn'].filter(Boolean).join(', ');
+    $('#photoWait').innerHTML = (!what ? '' : shopSending || sending || henSending ? '<p class="muted" style="margin:0 0 10px">Đang gửi ' + what + ', cứ nhập tiếp.</p>' :
       '<div class="msg warn">' + what + ' chưa gửi được, đang giữ trong máy. <button type="button" class="link" data-act="resend" style="min-height:0">Gửi lại</button></div>') +
       bad.map(function (o) {
         var b = function (act, label) { return ' <button type="button" class="link" data-act="' + act + '" data-id="' + esc(o.x.id) + '" style="min-height:0">' + label + '</button>'; };
@@ -1114,6 +1198,7 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
     form.street.value = x.street; picking = false;
     remember('bdtt_area', x.area); remember('bdtt_street', x.street);
     if (photo !== undefined) queuePhoto(x.id, photo, proof);
+    passHen(x.id);
     var lack = !editing && !jobs[x.id] && lacks(proofOf(local));
     toast('Đã lưu ' + x.name + (lack ? '. Chưa tính điểm: ' + lack.charAt(0).toLowerCase() + lack.slice(1) : '')); resetForm(); initFilters(); renderAdd(); window.scrollTo(0, 0);
     sendShops();
@@ -1128,7 +1213,7 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
   // Bỏ bản chưa gửi. Quán mới thì mất hẳn khỏi máy, quán đang sửa thì về lại bản trên Sheet ở lần tải sau.
   function dropLocal(id) {
     var o = inOutbox(id); outbox = outbox.filter(function (y) { return y !== o; }); keepOutbox();
-    if (o && o.fresh) { waiting = waiting.filter(function (w) { return w.id !== id; }); keepWaiting(); D.shops = D.shops.filter(function (s) { return s.id !== id; }); }
+    if (o && o.fresh) { waiting = waiting.filter(function (w) { return w.id !== id; }); keepWaiting(); henQ = henQ.filter(function (h) { return h.shop !== id; }); keepHen(); D.shops = D.shops.filter(function (s) { return s.id !== id; }); }
     if (editing && editing.id === id) resetForm();
     persist(); initFilters(); render();
   }
@@ -1139,7 +1224,7 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
   function sendShops() {
     var o = myOutbox().filter(function (x) { return !x.bad; })[0];
     if (shopSending) return drawWait();
-    if (!o) { drawWait(); return sendPhotos(); }
+    if (!o) { drawWait(); sendHen(); return sendPhotos(); }
     shopSending = o; shopErr = ''; clearTimeout(retry); drawWait();
     var by = code;
     call('apiSaveShop', Object.assign({}, o.x, { sentAt: Date.now() }), o.force).then(function (r) {
@@ -1184,9 +1269,9 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
     var rows = !open ? [] : [['SĐT', s.phone], ['Hết hạn', s.expiry && monthVi(s.expiry)], ['Tình trạng', s.status], ['Quy mô', s.size], ['Ghi chú', s.note], ['Cập nhật', dayVi(s.updatedAt) + ', ' + s.by]].filter(function (r) { return r[1]; });
     var tile = function (act, ic, label, cls) { return '<button type="button"' + (cls ? ' class="' + cls + '"' : '') + ' data-act="' + act + '" data-id="' + esc(s.id) + '">' + icon(ic) + '<span>' + label + '</span></button>'; };
     return '<div class="item"><button type="button" class="shop" data-act="shop" data-id="' + esc(s.id) + '" aria-expanded="' + open + '">' + face(s) + '<span><span class="row1"><b>' + esc(s.name) + '</b><span class="sw ' + group(s.software) + '">' + esc(s.software) + '</span></span>' +
-      '<p>' + esc(here ? [s.type, s.houseNo && 'số ' + s.houseNo].filter(Boolean).join(', ') : [s.type, addr, short(s.area)].join(', ')) + (inOutbox(s.id) ? ', <strong>chờ gửi</strong>' : '') + (expiring(s) ? ', <strong>hết hạn ' + monthVi(s.expiry) + '</strong>' : '') + '</p></span></button>' +
+      '<p>' + esc(here ? [s.type, s.houseNo && 'số ' + s.houseNo].filter(Boolean).join(', ') : [s.type, addr, short(s.area)].join(', ')) + (inOutbox(s.id) ? ', <strong>chờ gửi</strong>' : '') + (expiring(s) ? ', <strong>hết hạn ' + monthVi(s.expiry) + '</strong>' : '') + '</p>' + allHen().filter(function (h) { return h.shop === s.id; }).map(henLine).join('') + '</span></button>' +
       (!open ? '' : '<div class="open">' + signBox(s) + '<dl>' + rows.map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('') + '</dl><div class="tiles">' +
-        (doneToday(s) ? '' : tile('visit', 'cam', 'Ghé lại', 'main')) +
+        (doneToday(s) ? '' : tile('visit', 'cam', 'Ghé lại', 'main')) + tile('hen', 'cal', henOf(s.id) ? 'Đổi hẹn' : 'Hẹn ngày') +
         (s.edit && s.phone ? '<a href="tel:' + esc(s.phone) + '">' + icon('call') + 'Gọi</a>' : '') +
         (s.lat !== '' ? '<a target="_blank" rel="noopener" href="' + dirUrl(s) + '">' + icon('way') + 'Chỉ đường</a>' : '') +
         (s.edit ? tile('edit', 'pen', 'Sửa') + tile('del', 'bin', 'Xoá', 'danger') : '') + '</div></div>') + '</div>';
@@ -1196,12 +1281,13 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
   function dirUrl(s) { return 'https://www.google.com/maps/dir/?api=1&amp;destination=' + (+s.lat) + ',' + (+s.lng); }
   function renderList() {
     var q = key($('#q').value);
-    $('#quick').innerHTML = [['mine', 'Tôi nhập'], ['chua', 'Chưa dùng phần mềm'], ['doithu', 'Dùng phần mềm khác'], ['exp', 'Sắp hết hạn']].map(function (x) {
+    $('#quick').innerHTML = [['hen', 'Có hẹn'], ['mine', 'Tôi nhập'], ['chua', 'Chưa dùng phần mềm'], ['doithu', 'Dùng phần mềm khác'], ['exp', 'Sắp hết hạn']].map(function (x) {
       return '<button data-act="quick" data-v="' + x[0] + '" aria-pressed="' + (quick === x[0]) + '">' + x[1] + '</button>';
     }).join('');
-    var l = newest(filtered().filter(function (s) {
-      return (!q || key(s.name).indexOf(q) >= 0) && (!quick || (quick === 'mine' ? s.mine : quick === 'exp' ? expiring(s) : group(s.software) === quick));
+    var hen = quick === 'hen' ? allHen() : [], l = newest(filtered().filter(function (s) {
+      return (!q || key(s.name).indexOf(q) >= 0) && (!quick || (quick === 'hen' ? hen.some(function (h) { return h.shop === s.id; }) : quick === 'mine' ? s.mine : quick === 'exp' ? expiring(s) : group(s.software) === quick));
     }));
+    if (quick === 'hen') { var at = {}; hen.forEach(function (h, i) { if (!(h.shop in at)) at[h.shop] = i; }); l.sort(function (a, b) { return at[a.id] - at[b.id]; }); }
     $('#listBox').innerHTML = '<h2>' + l.length + ' quán</h2>' + (l.length ? l.slice(0, limit).map(function (s) { return shopRow(s); }).join('') : '<p class="muted">Không có quán phù hợp.</p>') +
       (l.length > limit ? '<button class="btn sec" data-act="more">Xem thêm</button>' : '');
   }
@@ -1506,6 +1592,12 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
       dropLocal(b.dataset.id); drawWait(); load();
     },
     gps: function () { locate(false); },
+    hen: function (b) { openHen(b.dataset.id || ''); },
+    henClose: function () { $('#henBox').close(); },
+    henDay: function (b) { $('#henDate').value = b.dataset.v; drawHenDays(); },
+    henSave: function () { var d = $('#henDate').value; takeHen(d, $('#henNote').value.replace(/\s+/g, ' ').trim()); },
+    henDrop: function () { takeHen('', ''); },
+    henList: function () { quick = 'hen'; $('#q').value = ''; $('#fArea').value = ''; $('#fStreet').value = ''; $('#fType').value = ''; limit = 40; openShop = ''; initFilters(); show('list'); window.scrollTo(0, 0); },
     useRoad: function (b) {
       var a = form.area.value, had = D.streets.concat(D.shops).filter(function (s) { return s.area === a && sameRoad(s.street, b.dataset.v); })[0];
       form.street.value = had ? had.street : b.dataset.v; remember('bdtt_street', form.street.value); $('#roadMsg').innerHTML = ''; renderAdd(); toast('Đã đổi sang tuyến ' + form.street.value);
@@ -1603,6 +1695,9 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
   $('#photoBox').addEventListener('click', function (e) { if (e.target === this || e.target.tagName === 'IMG') this.close(); });
   window.addEventListener('online', function () { if (D) sendShops(); });
   $('#q').addEventListener('input', renderList);
+  $('#henDate').addEventListener('input', drawHenDays);
+  $('#henBox').addEventListener('click', function (e) { if (e.target === this) this.close(); });
+  $('#henNote').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); this.blur(); } });
   $('#areaQ').addEventListener('input', drawSheet);
   // Đang gõ thì ẩn thanh dưới cho rộng chỗ. Hiện lại chậm một nhịp để nút Lưu không nhảy khỏi ngón tay.
   var typing;
