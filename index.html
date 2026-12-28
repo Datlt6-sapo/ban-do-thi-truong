@@ -111,6 +111,7 @@ textarea{min-height:64px;resize:vertical;display:block}
 .pickbtn.hen span{flex:1}
 nav button{position:relative}
 nav .num{position:absolute;top:6px;left:calc(50% + 5px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--red);color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center}
+#exp{margin:14px 0 0}
 #exp .tabs{margin:0 0 8px}
 #exp .months{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
 #exp .months button{min-height:46px;padding:0;border:1px solid var(--edge);border-radius:10px;background:#fff;font-size:15px;font-weight:600}
@@ -208,6 +209,19 @@ details[open]>summary.more::before{content:'–'}
 #mapBox{height:calc(100dvh - var(--top) - var(--nav) - env(safe-area-inset-top) - env(safe-area-inset-bottom));min-height:320px;background:#E3E9F1;z-index:0}
 .legend{display:flex;flex-wrap:wrap;gap:3px 12px;font-size:13px;font-weight:500}
 #mapInfo{position:absolute;z-index:500;left:12px;right:64px;bottom:12px;background:#fff;border-radius:12px;padding:9px 12px;box-shadow:0 2px 10px rgba(15,27,51,.16)}
+body.onroute #mapInfo{right:12px;bottom:12px}
+body.onroute .leaflet-bottom.leaflet-right{bottom:190px}
+#routeBar .head{margin:0}
+#routeBar select{width:auto;max-width:60%;min-height:44px;font-weight:700}
+#routeBar .days{display:flex;align-items:center;justify-content:space-between;font-weight:600}
+#routeBar .days button{min-width:52px;min-height:44px;border:0;background:none;color:var(--blue-d);font-size:22px;font-weight:700}
+#routeBar .days button:disabled{opacity:.3}
+#routeBar p{margin:2px 0 0;font-size:14px}
+#mapInfo>.link{margin-top:2px}
+.stop span{position:absolute;transform:translate(-50%,-50%);display:grid;place-items:center;width:28px;height:28px;border-radius:50%;border:2px solid #fff;background:var(--blue-d);color:#fff;font-size:13px;font-weight:700;box-shadow:0 1px 4px rgba(15,27,51,.35)}
+.stop.xem span{background:var(--amber);color:var(--ink)}
+.stop.loai span{background:#7B879C}
+.stop.first span,.stop.last span{width:34px;height:34px}
 #mapNote{margin:4px 0 0;font-size:13px}
 #mapNote:empty{display:none}
 #mapBox:focus{outline:0;box-shadow:none}
@@ -375,13 +389,13 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
         <div class="f" data-need="type"><div class="lbl" id="l-type">Ngành</div><div class="tabs" id="typeTabs" style="margin-bottom:8px"></div><div class="chips" data-chip="type" role="group" aria-labelledby="l-type"></div></div>
         <div class="f" data-need="software" style="margin-bottom:4px"><div class="lbl" id="l-sw">Đang dùng phần mềm</div><div class="chips" data-chip="software" role="group" aria-labelledby="l-sw"></div>
           <input id="swOther" aria-label="Tên phần mềm" placeholder="Tên phần mềm" maxlength="40" style="margin-top:8px" hidden></div>
+        <div class="f" id="exp" role="group" aria-labelledby="l-exp"><div class="lbl" id="l-exp"></div><input name="expiry" type="hidden"><div class="tabs" id="expYears"></div><div class="months" id="expMonths"></div></div>
         <button type="button" class="pickbtn hen" id="henBtn" data-act="hen"></button>
-        <details id="more"><summary class="more">SĐT, hạn phần mềm, ghi chú</summary>
+        <details id="more"><summary class="more">SĐT, tình trạng, ghi chú</summary>
           <div class="two">
             <label class="f"><span class="lbl">SĐT</span><input name="phone" type="tel" maxlength="16"></label>
             <label class="f"><span class="lbl">Số nhà</span><input name="houseNo" maxlength="40"></label>
           </div>
-          <div class="f" id="exp" role="group" aria-labelledby="l-exp"><div class="lbl" id="l-exp"></div><input name="expiry" type="hidden"><div class="tabs" id="expYears"></div><div class="months" id="expMonths"></div></div>
           <div class="f"><div class="lbl" id="l-st">Tình trạng</div><div class="chips" data-chip="status" role="group" aria-labelledby="l-st"></div></div>
           <div class="f"><div class="lbl" id="l-size">Quy mô</div><div class="chips" data-chip="size" role="group" aria-labelledby="l-size"></div></div>
           <label class="f"><span class="lbl">Ghi chú</span><textarea name="note" maxlength="500"></textarea></label>
@@ -412,7 +426,7 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
   <section id="v-stats" hidden></section>
 
   <section id="v-map" hidden>
-    <div id="mapBox"></div><div id="mapInfo"><div class="legend" id="mapLegend"></div><p class="muted" id="mapNote"></p></div>
+    <div id="mapBox"></div><div id="mapInfo"><div class="legend" id="mapLegend"></div><p class="muted" id="mapNote"></p><div id="routeBar" hidden></div><button type="button" class="link" id="routeBtn" data-act="route">Xem lộ trình trong ngày</button></div>
   </section>
 </main>
 <dialog id="areas" aria-labelledby="areasTitle">
@@ -564,9 +578,10 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
     if (t !== 'add' && tab === 'add' && picking && !editing && remember('bdtt_area') && remember('bdtt_street')) {
       form.area.value = remember('bdtt_area'); dropGoneArea(); form.street.value = remember('bdtt_street'); picking = !form.area.value; hereRun++; $('#hereBtn').textContent = HERE; complain();
     }
+    if (t !== 'map') { route = null; document.body.classList.remove('onroute'); }
     tab = t; document.body.dataset.tab = t;
     ['home', 'add', 'stats', 'map', 'list'].forEach(function (x) { $('#v-' + x).hidden = x !== t; });
-    $('#filterBar').hidden = t === 'add' || t === 'home' || (t === 'stats' && ckOn); $('#findBox').hidden = t !== 'list';
+    $('#filterBar').hidden = t === 'add' || t === 'home' || (t === 'stats' && ckOn) || (t === 'map' && !!route); $('#findBox').hidden = t !== 'list';
     $('#photoWait').hidden = t === 'map'; $('#backBtn').hidden = t !== 'add';
     $('#title').innerHTML = t === 'home' ? '<small>' + WEEK[new Date().getDay()] + ', ' + dayVi(dayAgo(0)).slice(0, 5) + '</small>' + esc(D.me.name) : TITLES[t];
     document.querySelectorAll('nav button').forEach(function (b) { if (b.dataset.tab === t) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
@@ -601,11 +616,12 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
     var nearCard = '<div class="card"><div class="head"><h2>Quán quanh tôi</h2>' + (near.length > 5 ? '<button type="button" class="link" data-act="nearList">Xem hết ' + all5 + '</button>' : '') + '</div>' + nearNote() +
       (nearPos ? close.map(function (s) { return shopRow(s, 'near'); }).join('') || '<p class="muted" style="margin:0">Trong 5 km chưa có quán nào cần chào.</p>' : '') + '</div>';
     if (!admin) out += nearCard;
-    if (admin) out += '<div class="card"><h2>Đội sale</h2>' + teamRows(team) + '</div>' + nearCard;
+    if (admin) out += '<div class="card"><h2>Đội sale</h2>' + teamRows(team) + '</div>' + huntCard([]) + nearCard;
     // Quán cùng phường, xã đáng quay lại: sắp hết hạn phần mềm hoặc chưa dùng gì, và đã 7 ngày chưa ai tới.
     var last = {}, old = dayAgo(7); (D.visits || []).forEach(function (v) { var d = proofOf(v).at; if (!(last[v.shop] > d)) last[v.shop] = d; });
-    var due = !has ? [] : D.shops.filter(function (s) { return s.area === c.area && !locked(s) && !soonFree(s) && close.indexOf(s) < 0 && !hens.some(function (h) { return h.shop === s.id; }) && (expiring(s) || group(s.software) === 'chua') && (last[s.id] || proofOf(s).at).slice(0, 10) <= old; })
+    var due = !has ? [] : D.shops.filter(function (s) { return s.area === c.area && !locked(s) && !soonFree(s) && close.indexOf(s) < 0 && !hens.some(function (h) { return h.shop === s.id; }) && !hunted(s) && (expiring(s) || group(s.software) === 'chua') && (last[s.id] || proofOf(s).at).slice(0, 10) <= old; })
       .sort(function (a, b) { return expiring(b) - expiring(a) || (streetKey(b.street) === streetKey(c.street)) - (streetKey(a.street) === streetKey(c.street)); }).slice(0, 3);
+    if (!admin) out += huntCard(henShops.concat(lose, close));
     if (due.length) out += '<div class="card"><h2>Nên ghé lại gần đây</h2>' + due.map(function (s) { return shopRow(s); }).join('') + '</div>';
     if (!admin || l.some(function (p) { return p.s.mine; })) {
       var mine = l.filter(function (p) { return p.s.mine; }), skip = due.concat(lose, close).map(function (s) { return s.id; });
@@ -635,7 +651,7 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
     chips('software', D.lists.phanmem.map(pair).concat([[OTHER, 'Khác']]));
     chips('size', D.lists.quymo.map(pair));
     chips('status', D.lists.tinhtrang.map(pair));
-    $('#swOther').hidden = pick.software !== OTHER;
+    $('#swOther').hidden = pick.software !== OTHER; drawExp(expYear);
   }
   function areaInfo(area) {
     if (areaInfo.of !== D) { areaInfo.of = D; areaInfo.ix = {}; D.areas.forEach(function (a) { areaInfo.ix[a.area] = a; }); }
@@ -705,10 +721,13 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
   // Hết hạn phần mềm: chọn năm rồi chạm tháng, chạm lại là bỏ. Cuối năm thì mở sẵn năm sau vì hạn thường rơi vào đó.
   var expYear = 0;
   function drawExp(year) {
-    var v = form.elements.expiry.value, d = new Date(), y = d.getFullYear(), now = y + '-' + two(d.getMonth() + 1), own = +v.slice(0, 4);
+    var sw = pick.software; if (sw === 'Chưa dùng' || (sw && sw !== OTHER && group(sw) === 'chua')) form.elements.expiry.value = '';
+    // Chỉ hỏi khi quán đang dùng phần mềm khác, đó là lúc cần biết ngày hết hạn.
+    var v = form.elements.expiry.value; $('#exp').hidden = !(v || sw === OTHER || (sw && group(sw) === 'doithu'));
+    var d = new Date(), y = d.getFullYear(), now = y + '-' + two(d.getMonth() + 1), own = +v.slice(0, 4);
     expYear = year || own || (d.getMonth() >= 9 ? y + 1 : y);
     var years = [y, y + 1, y + 2, y + 3, y + 4]; if (own && years.indexOf(own) < 0) years = years.concat(own).sort();
-    $('#l-exp').textContent = 'Phần mềm hết hạn' + (v ? ': tháng ' + monthVi(v) : '');
+    $('#l-exp').textContent = 'Phần mềm hết hạn' + (v ? ': tháng ' + monthVi(v) : ' tháng mấy? Chưa biết thì bỏ qua');
     $('#expYears').innerHTML = years.map(function (x) { return '<button type="button" data-act="expYear" data-v="' + x + '" aria-pressed="' + (x === expYear) + '">' + x + '</button>'; }).join('');
     $('#expMonths').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(function (m) { var k = expYear + '-' + two(m); return '<button type="button" data-act="expMonth" data-v="' + k + '"' + (k < now ? ' class="past"' : '') + ' aria-pressed="' + (k === v) + '" aria-label="Tháng ' + m + '/' + expYear + '">T' + m + '</button>'; }).join('');
   }
@@ -718,14 +737,14 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
     $('#swOther').value = '';
     pick = { type: keep || '' }; shopId = newId(); editing = null; gps = null; gpsRun++; allTypes = false; photo = undefined; proof = null; preview = '';
     $('#editBar').hidden = true; $('#saveBtn').textContent = 'Lưu quán'; $('#more').open = false;
-    formHen = null; drawHen(); drawExp(); complain(); drawChips(); drawGps(); drawPhoto(); $('#wardMsg').innerHTML = '';
+    formHen = null; expYear = 0; drawHen(); complain(); drawChips(); drawGps(); drawPhoto(); $('#wardMsg').innerHTML = '';
   }
   function startEdit(id) {
     var s = D.shops.filter(function (x) { return x.id === id; })[0];
     if (!s) return;
     resetForm();
     editing = s; shopId = s.id; formHen = henOf(s.id); drawHen();
-    ['area', 'street', 'name', 'houseNo', 'phone', 'expiry', 'note'].forEach(function (n) { form.elements[n].value = s[n]; }); drawExp();
+    ['area', 'street', 'name', 'houseNo', 'phone', 'expiry', 'note'].forEach(function (n) { form.elements[n].value = s[n]; }); expYear = 0;
     dropGoneArea(); picking = !form.area.value;
     var known = D.lists.phanmem.some(function (x) { return x.v === s.software; });
     pick = { type: s.type, software: known ? s.software : OTHER, size: s.size, status: s.status };
@@ -1214,7 +1233,7 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
     complain();
     x.phone = x.phone.replace(/\D/g, '');
     if (x.phone && !/^\d{9,11}$/.test(x.phone)) { $('#more').open = true; return complain('', 'Số điện thoại cần 9 đến 11 số.'); }
-    if (x.expiry && !/^\d{4}-(0[1-9]|1[0-2])$/.test(x.expiry)) { $('#more').open = true; return complain('', 'Tháng hết hạn cần dạng 2027-02.'); }
+    if (x.expiry && !/^\d{4}-(0[1-9]|1[0-2])$/.test(x.expiry)) return complain('', 'Chọn lại tháng hết hạn.');
     var c = current(), known = c.st || c.list[0];
     x.street = known ? known.street : x.street.replace(/^(đường|duong|đ\.)\s+/i, '');
     var twin = !editing && !force && oldShops().filter(function (o) { return o.sure; }).map(function (o) { return o.s; })[0];
@@ -1325,6 +1344,33 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
     var log = s.h && s.h.log || []; $('#ownLog').innerHTML = !log.length ? '' : '<b>Lịch sử giữ quán</b>' + log.map(function (x) { return '<p>' + esc(dayVi(x[0]).slice(0, 5) + ' ' + x[0].slice(11, 16) + ': ' + (x[1] ? x[1] + ', ' : '') + x[2].charAt(0).toLowerCase() + x[2].slice(1)) + '</p>'; }).join('');
     $('#ownBox').showModal();
   }
+  // ---- Săn quán sắp hết hạn phần mềm ----
+  // Quán dùng phần mềm khác, tháng hết hạn bắt đầu trong 60 ngày tới. Quá hạn dưới 3 tháng vẫn giữ lại để hỏi đã gia hạn chưa.
+  function leftMonths(s) { var n = dayAgo(0).split('-'), e = s.expiry.split('-'); return (e[0] - n[0]) * 12 + (e[1] - n[1]); }
+  function rival(s) { return group(s.software) === 'doithu' && s.status !== 'Đã ký' && !locked(s); }
+  function hunted(s) { return !!s.expiry && rival(s) && leftMonths(s) >= -2 && s.expiry + '-01' <= dayAgo(-60); }
+  function huntShops() { return D.shops.filter(hunted).sort(function (a, b) { var x = leftMonths(a) < 0, y = leftMonths(b) < 0; return x - y || (a.expiry < b.expiry ? -1 : a.expiry > b.expiry ? 1 : 0); }); }
+  function monthName(s) { var n = leftMonths(s); return n < 0 ? 'Đã quá hạn, hỏi lại' : (n ? 'Hết hạn tháng ' : 'Hết hạn tháng này, ') + monthVi(s.expiry); }
+  function keeper(s) { var h = held(s); return h ? h.by : 'Chưa ai giữ'; }
+  // Quản lý xem theo từng sale, sale xem theo từng tháng.
+  function huntGroups(l) {
+    var by = {}, keys = []; l.forEach(function (s) { var k = D.me.admin ? keeper(s) : monthName(s); if (!by[k]) { by[k] = []; keys.push(k); } by[k].push(s); });
+    if (D.me.admin) keys.sort(function (a, b) { return (a === 'Chưa ai giữ') - (b === 'Chưa ai giữ') || by[b].length - by[a].length; });
+    return keys.map(function (k) { return [k, by[k]]; });
+  }
+  // Đã hỏi được hạn của bao nhiêu quán dùng phần mềm khác.
+  function asked(name) { var l = D.shops.filter(function (s) { return rival(s) && (D.me.admin ? keeper(s) === name : mineNow(s)); }); return [l.filter(function (s) { return s.expiry; }).length, l.length]; }
+  function huntCard(skip) {
+    var l = huntShops(), out = '<div class="card"><div class="head"><h2>Sắp hết hạn phần mềm (' + l.length + ')</h2>' + (l.length ? '<button type="button" class="link" data-act="huntList" data-v="">Xem hết</button>' : '') + '</div>';
+    if (D.me.admin) {
+      var by = {}; l.forEach(function (s) { var k = keeper(s); by[k] = (by[k] || 0) + 1; });
+      var rows = D.team.concat('Chưa ai giữ').map(function (n) { return [n, by[n] || 0, asked(n)]; }).filter(function (x) { return x[0] !== 'Chưa ai giữ' || x[2][1]; });
+      return out + rows.map(function (x) { return '<div class="item"><button type="button" data-act="huntList" data-v="' + esc(x[0]) + '"><span class="row1"><span>' + esc(x[0]) + '</span><span>' + x[1] + ' quán ›</span></span><p>' + (x[2][1] ? 'Đã hỏi hạn ' + x[2][0] + '/' + x[2][1] + ' quán dùng phần mềm khác' : 'Chưa giữ quán nào dùng phần mềm khác') + '</p></button></div>'; }).join('') + '</div>';
+    }
+    var a = asked(), miss = a[1] - a[0]; if (!l.length && !miss) return '';
+    return out + l.filter(function (s) { return skip.indexOf(s) < 0; }).slice(0, 3).map(function (s) { return shopRow(s, 'near'); }).join('') +
+      (miss ? '<button type="button" class="link" data-act="noExp">' + miss + ' quán chưa có tháng hết hạn, hỏi thêm</button>' : '') + '</div>';
+  }
   // ---- Quán quanh tôi ----
   // Quán chưa dùng gì hoặc dùng phần mềm khác, gần chỗ đứng nhất. Bỏ quán đã ký, đã từ chối và quán hôm nay đã có người tới.
   var NEAR = 5000, nearPos = null, nearRun = 0, nearBusy = false, nearErr = '';
@@ -1367,7 +1413,7 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
     var sw = '<span class="sw ' + group(s.software) + '">' + esc(s.software) + '</span>';
     if (here === 'near') here = '';
     return '<div class="item' + (go ? ' near' : '') + '"><button type="button" class="shop" data-act="shop" data-id="' + esc(s.id) + '" aria-expanded="' + open + '">' + face(s) + '<span><span class="row1"><b>' + esc(s.name) + '</b>' + (go ? '' : sw) + '</span>' +
-      '<p>' + (go ? sw : '') + esc(go ? [s.type, addr].join(', ') : here ? [s.type, s.houseNo && 'số ' + s.houseNo].filter(Boolean).join(', ') : [s.type, addr, short(s.area)].join(', ')) + (inOutbox(s.id) ? ', <strong>chờ gửi</strong>' : '') + (expiring(s) ? ', <strong>hết hạn ' + monthVi(s.expiry) + '</strong>' : '') + '</p>' + allHen().filter(function (h) { return h.shop === s.id; }).map(henLine).join('') + holdLine(s) + '</span></button>' + go +
+      '<p>' + (go ? sw : '') + esc(go ? [s.type, addr].join(', ') : here ? [s.type, s.houseNo && 'số ' + s.houseNo].filter(Boolean).join(', ') : [s.type, addr, short(s.area)].join(', ')) + (inOutbox(s.id) ? ', <strong>chờ gửi</strong>' : '') + (expiring(s) ? ', <strong>hết hạn ' + monthVi(s.expiry) + '</strong>' : hunted(s) ? ', <strong>đã hết hạn ' + monthVi(s.expiry) + '</strong>' : '') + '</p>' + allHen().filter(function (h) { return h.shop === s.id; }).map(henLine).join('') + holdLine(s) + '</span></button>' + go +
       (!open ? '' : '<div class="open">' + signBox(s) + '<dl>' + rows.map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('') + '</dl><div class="tiles">' +
         (locked(s) ? '' : (doneToday(s) ? '' : tile('visit', 'cam', 'Ghé lại', 'main')) + tile('hen', 'cal', henOf(s.id) ? 'Đổi hẹn' : 'Hẹn ngày')) +
         (s.edit && s.phone ? '<a href="tel:' + esc(s.phone) + '">' + icon('call') + 'Gọi</a>' : '') +
@@ -1379,20 +1425,28 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
   function dirUrl(s) { return 'https://www.google.com/maps/dir/?api=1&amp;destination=' + (+s.lat) + ',' + (+s.lng); }
   function renderList() {
     var q = key($('#q').value);
-    $('#quick').innerHTML = [['near', 'Quanh tôi'], ['hen', 'Có hẹn'], ['mine', D.me.admin ? 'Tôi nhập' : 'Tôi giữ'], ['free', 'Chưa ai giữ'], ['chua', 'Chưa dùng phần mềm'], ['doithu', 'Dùng phần mềm khác'], ['exp', 'Sắp hết hạn']].map(function (x) {
+    $('#quick').innerHTML = [['near', 'Quanh tôi'], ['hen', 'Có hẹn'], ['mine', D.me.admin ? 'Tôi nhập' : 'Tôi giữ'], ['free', 'Chưa ai giữ'], ['chua', 'Chưa dùng phần mềm'], ['doithu', 'Dùng phần mềm khác'], ['exp', 'Sắp hết hạn'], ['noexp', 'Chưa hỏi hạn']].map(function (x) {
       return '<button data-act="quick" data-v="' + x[0] + '" aria-pressed="' + (quick === x[0]) + '">' + x[1] + '</button>';
     }).join('');
-    var near = quick === 'near' ? nearShops() : [], hen = quick === 'hen' ? allHen() : [], l = newest(filtered().filter(function (s) {
-      return (!q || key(s.name).indexOf(q) >= 0) && (!quick || (quick === 'near' ? near.indexOf(s) >= 0 : quick === 'hen' ? hen.some(function (h) { return h.shop === s.id; }) : quick === 'mine' ? (D.me.admin ? s.mine : mineNow(s) || (s.mine && !!inOutbox(s.id))) : quick === 'free' ? !!s.h && !held(s) : quick === 'exp' ? expiring(s) : group(s.software) === quick));
+    var hunt = quick === 'exp' ? huntShops() : [], near = quick === 'near' ? nearShops() : [], hen = quick === 'hen' ? allHen() : [], l = newest(filtered().filter(function (s) {
+      return (!q || key(s.name).indexOf(q) >= 0) && (!quick || (quick === 'near' ? near.indexOf(s) >= 0 : quick === 'hen' ? hen.some(function (h) { return h.shop === s.id; }) : quick === 'mine' ? (D.me.admin ? s.mine : mineNow(s) || (s.mine && !!inOutbox(s.id))) : quick === 'free' ? !!s.h && !held(s) : quick === 'exp' ? hunt.indexOf(s) >= 0 && (!huntWho || keeper(s) === huntWho) : quick === 'noexp' ? rival(s) && !s.expiry && (D.me.admin || mineNow(s)) : group(s.software) === quick));
     }));
     if (quick === 'hen') { var at = {}; hen.forEach(function (h, i) { if (!(h.shop in at)) at[h.shop] = i; }); l.sort(function (a, b) { return at[a.id] - at[b.id]; }); }
     if (quick === 'near') { l.sort(function (a, b) { return away(a) - away(b); }); if (!nearPos) { $('#listBox').innerHTML = '<h2>Quanh tôi</h2>' + nearNote(); return; } }
+    if (quick === 'exp') {
+      l.sort(function (a, b) { return hunt.indexOf(a) - hunt.indexOf(b); }); var left = limit;
+      $('#listBox').innerHTML = '<div class="head"><h2>' + l.length + ' quán sắp hết hạn' + (huntWho ? ', ' + esc(huntWho) : '') + '</h2>' + (huntWho ? '<button type="button" class="link" data-act="huntList" data-v="">Cả đội</button>' : '') + '</div>' +
+        (huntGroups(l).map(function (g) { var x = g[1].slice(0, Math.max(0, left)); left -= x.length; return !x.length ? '' : '<div class="gh"><span>' + esc(g[0]) + '</span><span>' + g[1].length + '</span></div>' + x.map(function (s) { return shopRow(s); }).join(''); }).join('') || '<p class="muted">Chưa có quán nào hết hạn trong 60 ngày tới. Hỏi thêm tháng hết hạn khi ghé quán dùng phần mềm khác.</p>') +
+        (l.length > limit ? '<button class="btn sec" data-act="more">Xem thêm</button>' : '');
+      return;
+    }
     $('#listBox').innerHTML = '<h2>' + l.length + ' quán' + (quick === 'near' ? ' trong 5 km' : '') + '</h2>' + (l.length ? l.slice(0, limit).map(function (s) { return shopRow(s, quick === 'near' ? 'near' : ''); }).join('') : '<p class="muted">Không có quán phù hợp.</p>') +
       (l.length > limit ? '<button class="btn sec" data-act="more">Xem thêm</button>' : '');
   }
 
   // ---- Check-in: chấm từng quán theo bằng chứng (ảnh chụp tại chỗ, định vị, giờ) ----
   // Đủ ảnh và định vị thì được tính. Dấu hiệu lạ chỉ hiện cho quản lý, quản lý chốt tính hay loại.
+  var huntWho = '';
   var ckOn = false, ckRange = 'today', ckWho = '', BORDERS = null;
   function fmt(ms) { var d = new Date(ms); return d.getFullYear() + '-' + two(d.getMonth() + 1) + '-' + two(d.getDate()) + ' ' + two(d.getHours()) + ':' + two(d.getMinutes()) + ':' + two(d.getSeconds()); }
   function ms(t) { return new Date(String(t).replace(' ', 'T')).getTime(); }
@@ -1500,7 +1554,7 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
     var out = viewTabs() + '<div class="chips quick">' + opts.map(function (o) { return '<button type="button" data-act="ckRange" data-v="' + o[0] + '" aria-pressed="' + (o[0] === ckRange) + '">' + o[1] + '</button>'; }).join('') + '</div>';
     if (who) {
       var l = all.filter(function (p) { return p.s.by === who; }), days = daysOf(l), sc = ckScore(l), ds = Object.keys(days).sort().reverse();
-      out += (D.me.admin ? '<button type="button" class="link" data-act="ckBack">‹ Cả đội</button>' : '') + '<div class="card"><div class="head"><h2>' + esc(who) + '</h2><b>' + sc[1] + '</b></div>' + prog(sc[0], target()) + '<p class="muted" style="margin:0">' + (l.length ? count(l, 'ok') + ' điểm được tính' + (ds.length > 1 ? ' trong ' + ds.length + ' ngày' : '') + (function (n) { return n ? ', gồm ' + n + ' ghé lại' : ''; })(l.filter(function (p) { return p.s.shop && p.state === 'ok'; }).length) + (ckLine(l) ? ', ' + ckLine(l) : '') : 'Chưa có điểm nào.') + '</p>' +
+      out += (D.me.admin ? '<button type="button" class="link" data-act="ckBack">‹ Cả đội</button>' : '') + '<div class="card"><div class="head"><h2>' + esc(who) + '</h2><b>' + sc[1] + '</b></div>' + prog(sc[0], target()) + '<p class="muted" style="margin:0">' + (l.length ? count(l, 'ok') + ' điểm được tính' + (ds.length > 1 ? ' trong ' + ds.length + ' ngày' : '') + (function (n) { return n ? ', gồm ' + n + ' ghé lại' : ''; })(l.filter(function (p) { return p.s.shop && p.state === 'ok'; }).length) + (ckLine(l) ? ', ' + ckLine(l) : '') : 'Chưa có điểm nào.') + '</p>' + (ds.length === 1 ? '<button type="button" class="link" data-act="routeOf" data-v="' + ds[0] + '">' + icon('map') + 'Xem lộ trình trên bản đồ</button>' : '') +
         (ds.length > 1 ? ds.map(function (d) { var n = count(days[d], 'ok'); return '<div class="item"><button type="button" data-act="ckRange" data-v="' + d + '"><span class="row1"><span>' + dayVi(d).slice(0, 5) + '</span><span>' + n + '/' + target() + ' ›</span></span>' + prog(n, target()) + '<p>' + ckLine(days[d]) + '</p></button></div>'; }).join('') : '') + '</div>' +
         ckPart(l, 'xem', 'Cần xem') + ckPart(l, 'thieu', 'Chưa đủ, không tính') + ckPart(l, 'loai', 'Đã loại') + ckPart(l, 'ok', 'Được tính');
     } else {
@@ -1621,7 +1675,7 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
   }
   // Nhìn xa hiện tên cụm, nhìn gần hiện tên phường xã.
   function drawNames() {
-    if (!zones) return;
+    if (!zones || route) return;
     names.clearLayers();
     var z = map.getZoom(), view = map.getBounds().pad(.1), list = zones.marks;
     if (z < 8) return;
@@ -1639,7 +1693,40 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
       if (hit) x[0].style.visibility = 'hidden'; else kept.push(r);
     });
   }
+  // ---- Lộ trình trong ngày ----
+  // Nối các điểm check-in theo giờ. Chỉ lấy điểm định vị đạt. Giữa hai điểm là đường thẳng, app không theo dõi sale suốt ngày.
+  var route = null, routeKey = '';
+  function span(m) { m = Math.round(m); return m < 60 ? m + ' phút' : Math.floor(m / 60) + ' giờ' + (m % 60 ? ' ' + m % 60 + ' phút' : ''); }
+  function stops() {
+    var all = judge(route.day, route.day).filter(function (p) { return p.s.by === route.who; }).reverse();
+    return { all: all, pts: all.filter(function (p) { return p.lat !== null && !(+p.acc > 100); }) };
+  }
+  function drawRouteBar() {
+    var x = stops(), l = x.pts, km = 0, rest = null, today = dayAgo(0), names = D.team.slice(); if (names.indexOf(route.who) < 0) names.unshift(route.who);
+    l.forEach(function (p, i) { if (i) km += meters(l[i - 1], p); });
+    x.all.forEach(function (p, i) { if (!i) return; var a = x.all[i - 1], m = (ms(p.at) - ms(a.at)) / 6e4; if (m >= 60 && (!rest || m > rest[0])) rest = [m, a.at.slice(11, 16), p.at.slice(11, 16)]; });
+    var bad = x.all.length - l.length;
+    $('#routeBar').innerHTML = '<div class="head">' + (D.me.admin ? '<select id="routeWho" aria-label="Chọn sale">' + names.map(function (n) { return '<option' + (n === route.who ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('') + '</select>' : '<b>Lộ trình của tôi</b>') + '<button type="button" class="link" data-act="routeOff">Đóng</button></div>' +
+      '<div class="days"><button type="button" data-act="routeDay" data-v="-1" aria-label="Ngày trước"' + (route.day <= dayAgo(61) ? ' disabled' : '') + '>‹</button><span>' + (route.day === today ? 'Hôm nay' : weekday(route.day)) + ', ' + dayVi(route.day).slice(0, 5) + '</span><button type="button" data-act="routeDay" data-v="1" aria-label="Ngày sau"' + (route.day >= today ? ' disabled' : '') + '>›</button></div>' +
+      '<p>' + (l.length ? '<b>' + l.length + ' điểm</b>, ' + x.all[0].at.slice(11, 16) + ' đến ' + x.all[x.all.length - 1].at.slice(11, 16) + (l.length > 1 ? ', khoảng ' + far(km) : '') : x.all.length ? 'Không có điểm nào định vị được.' : 'Ngày này chưa đi điểm nào.') + '</p>' +
+      (rest ? '<p class="muted">Khoảng trống lâu nhất ' + span(rest[0]) + ' (' + rest[1] + ' đến ' + rest[2] + ')</p>' : '') + (bad && l.length ? '<p class="muted">' + bad + ' điểm không hiện vì thiếu định vị</p>' : '');
+    return l;
+  }
+  function drawRoute(l) {
+    var k = route.who + route.day;
+    if (l.length > 1) L.polyline(l.map(function (p) { return [p.lat, p.lng]; }), { color: getComputedStyle(document.documentElement).getPropertyValue('--blue-d').trim(), weight: 3, opacity: .65, dashArray: '6 7', interactive: false }).addTo(layer);
+    l.forEach(function (p, i) {
+      var q = l[i - 1], st = p.state === 'ok' ? '' : p.state === 'xem' ? ' xem' : ' loai';
+      L.marker([p.lat, p.lng], { zIndexOffset: i === 0 || i === l.length - 1 ? 1000 : i, title: p.s.name, icon: L.divIcon({ className: 'stop' + st + (i === 0 ? ' first' : i === l.length - 1 ? ' last' : ''), html: '<span>' + (i + 1) + '</span>', iconSize: [0, 0] }) })
+        .bindPopup('<strong>' + (i + 1) + '. ' + esc(p.s.name) + '</strong><br>' + p.at.slice(11, 16) + (p.s.shop ? ', ghé lại' : ', quán mới') + '<br>' + esc(p.s.street) + (q ? '<br>Sau điểm trước ' + span((ms(p.at) - ms(q.at)) / 6e4) + ', cách ' + far(meters(q, p)) : '<br>Điểm đầu tiên') + (p.state !== 'ok' && p.why.length ? '<br><b>' + esc(p.why.join('. ')) + '</b>' : '')).addTo(layer);
+    });
+    if (l.length && routeKey !== k) map.fitBounds(layer.getBounds(), { paddingTopLeft: [40, 50], paddingBottomRight: [40, 210], maxZoom: 17 });
+    routeKey = k;
+  }
+  function openRoute(who, day, from) { route = { who: who, day: day, from: from }; routeKey = ''; show('map'); }
   function renderMap() {
+    var on = !!route, line = on ? drawRouteBar() : null;
+    document.body.classList.toggle('onroute', on); $('#routeBar').hidden = !on; $('#routeBtn').hidden = on; $('#mapLegend').hidden = $('#mapNote').hidden = on;
     var all = filtered(), pts = all.filter(function (s) { return s.lat !== '' && s.lng !== ''; });
     $('#mapLegend').innerHTML = GROUPS.map(function (g) { return '<span>' + dot(g[0]) + g[1] + '</span>'; }).join('') + '<span><i class="tint"></i>Xã đã có quán</span>';
     $('#mapNote').textContent = pts.length < all.length ? (all.length - pts.length) + ' quán chưa ghim vị trí nên không hiện.' : '';
@@ -1650,7 +1737,8 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
         L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, referrerPolicy: 'origin', attribution: '&copy; OpenStreetMap' }).addTo(map);
         L.control.zoom({ position: 'bottomright' }).addTo(map); layer = L.featureGroup().addTo(map);
       }
-      map.invalidateSize(); layer.clearLayers();
+      map.invalidateSize(); layer.clearLayers(); if (on !== !!route) return;
+      if (on) { if (zones) { zones.remove(); names.clearLayers(); zoneKey = ''; } return drawRoute(line); }
       var css = getComputedStyle(document.documentElement);
       pts.forEach(function (s) {
         L.circleMarker([s.lat, s.lng], { radius: 9, weight: 2, color: '#fff', fillOpacity: 1, fillColor: css.getPropertyValue('--g-' + group(s.software)).trim() })
@@ -1732,7 +1820,9 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
     cancelEdit: function () { resetForm(); form.area.value = remember('bdtt_area') || form.area.value; form.street.value = remember('bdtt_street') || form.street.value; renderAdd(); },
     edit: function (b) { startEdit(b.dataset.id); },
     shop: function (b) { openShop = openShop === b.dataset.id ? '' : b.dataset.id; render(); },
-    quick: function (b) { quick = quick === b.dataset.v ? '' : b.dataset.v; limit = 40; renderList(); if (quick === 'near') lookAround(!nearPos); },
+    huntList: function (b) { acts.nearList(); quick = 'exp'; huntWho = b.dataset.v; renderList(); },
+    noExp: function () { acts.nearList(); quick = 'noexp'; renderList(); },
+    quick: function (b) { huntWho = ''; quick = quick === b.dataset.v ? '' : b.dataset.v; limit = 40; renderList(); if (quick === 'near') lookAround(!nearPos); },
     near: function () { lookAround(true); },
     nearList: function () { quick = 'near'; $('#q').value = ''; $('#fArea').value = ''; $('#fStreet').value = ''; $('#fType').value = ''; limit = 40; openShop = ''; initFilters(); show('list'); window.scrollTo(0, 0); },
     more: function () { limit += 40; renderList(); },
@@ -1743,6 +1833,10 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
     ckView: function (b) { ckOn = !!b.dataset.v; ckWho = ''; openShop = ''; show('stats'); },
     ckRange: function (b) { ckRange = b.dataset.v; openShop = ''; ckMore = {}; renderCheck(); },
     ckWho: function (b) { if (tab === 'home') ckRange = 'today'; ckOn = true; ckWho = b.dataset.v; openShop = ''; ckMore = {}; show('stats'); window.scrollTo(0, 0); },
+    route: function () { var a = D.me.admin, t = dayAgo(0), l = a ? teamOf(judge(t, t)) : []; openRoute(a ? (l[0] || [D.me.name])[0] : D.me.name, t, 'map'); },
+    routeOf: function (b) { openRoute(D.me.admin ? ckWho : D.me.name, b.dataset.v, 'stats'); },
+    routeDay: function (b) { var d = new Date(route.day + 'T12:00'); d.setDate(d.getDate() + +b.dataset.v); route.day = fmt(d).slice(0, 10); renderMap(); },
+    routeOff: function () { var f = route.from; route = null; routeKey = ''; if (map) map.closePopup(); show(f); },
     ckBack: function () { ckWho = ''; renderCheck(); window.scrollTo(0, 0); },
     ckMore: function (b) { ckMore[b.dataset.v] = 9999; renderCheck(); },
     ckSet: function (b) { review([b.dataset.id], b.dataset.v); },
@@ -1777,7 +1871,7 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
       var n = c.dataset.chip; pick[n] = pick[n] === b.dataset.v ? '' : b.dataset.v;
       c.querySelectorAll('[data-v]').forEach(function (x) { x.setAttribute('aria-pressed', x.dataset.v === pick[n]); });
       if (c.closest('.bad')) complain();
-      if (n === 'software') { $('#swOther').hidden = pick.software !== OTHER; if (pick.software === OTHER) $('#swOther').focus(); }
+      if (n === 'software') { drawExp(expYear); $('#swOther').hidden = pick.software !== OTHER; if (pick.software === OTHER) $('#swOther').focus(); }
     }
   });
   $('#login').addEventListener('submit', function (e) {
@@ -1803,6 +1897,7 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
   });
   document.addEventListener('change', function (e) {
     if (e.target.id === 'sortBy') { sortBy = e.target.value; return renderStats(); }
+    if (e.target.id === 'routeWho') { route.who = e.target.value; renderMap(); }
     if (e.target.id === 'fStreet') { openGroup = ''; limit = 40; initFilters(); render(); }
   });
   $('#visIn').addEventListener('change', function (e) { e.stopPropagation(); takeVisit(this); });
