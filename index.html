@@ -1279,9 +1279,11 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
     if (!asked && (!gpsAuto || nearBusy || (nearPos && Date.now() - nearPos.at < 60000))) return;
     if (!navigator.geolocation) { nearErr = 'Máy này không định vị được.'; return render(); }
     var run = ++nearRun, had = nearPos; nearBusy = true; nearErr = ''; if (asked || !had) render();
+    // Hộp hỏi quyền bị bỏ qua thì trình duyệt không báo gì: quá 15 giây tự thôi để bấm lại được. Trả lời muộn vẫn nhận.
+    setTimeout(function () { if (run === nearRun && nearBusy) { nearBusy = false; nearErr = 'Chưa có vị trí. Cho phép trình duyệt dùng vị trí rồi bấm lại.'; drawNear(); } }, 15000);
     navigator.geolocation.getCurrentPosition(function (p) {
       if (run !== nearRun) return;
-      nearBusy = false; setAuto(true); nearPos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, at: Date.now() };
+      nearBusy = false; nearErr = ''; setAuto(true); nearPos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, at: Date.now() };
       if (asked || !had || meters(had, nearPos) > 20) drawNear();
     }, function (e) {
       if (run !== nearRun) return;
