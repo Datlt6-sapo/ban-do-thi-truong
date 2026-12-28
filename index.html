@@ -508,6 +508,10 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
   function show(t) {
     // Trang check-in chiếm cả màn hình. Nút quay lại của điện thoại về trang trước, không thoát app.
     if (t === 'add' && tab !== 'add') { prev = tab || 'home'; prevY = window.scrollY; history.pushState({ add: 1 }, ''); }
+    // Bấm Đổi tuyến rồi bỏ ngang thì vẫn đi tiếp tuyến cũ.
+    if (t !== 'add' && tab === 'add' && picking && !editing && remember('bdtt_area') && remember('bdtt_street')) {
+      form.area.value = remember('bdtt_area'); dropGoneArea(); form.street.value = remember('bdtt_street'); picking = !form.area.value; hereRun++; $('#hereBtn').textContent = HERE; complain();
+    }
     tab = t; document.body.dataset.tab = t;
     ['home', 'add', 'stats', 'map', 'list'].forEach(function (x) { $('#v-' + x).hidden = x !== t; });
     $('#filterBar').hidden = t === 'add' || t === 'home' || (t === 'stats' && ckOn); $('#findBox').hidden = t !== 'list';
