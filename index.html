@@ -93,6 +93,10 @@ textarea{min-height:64px;resize:vertical;display:block}
 .dup button{flex:none;min-height:42px;border:0;border-radius:10px;background:var(--blue-d);color:#fff;font-weight:600;padding:0 14px}
 .where{display:flex;gap:8px;margin:-6px 0 16px;font-size:14px;font-weight:500}
 .where svg{width:18px;height:18px;margin-top:1px;color:var(--ok)}
+.item.near{display:grid;grid-template-columns:minmax(0,1fr) auto;column-gap:10px;align-items:center}
+.item.near .open{grid-column:1/-1}
+.item .go{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:58px;min-height:52px;padding:4px 6px;border-radius:12px;background:var(--blue-s);color:var(--blue-d);font-size:13px;font-weight:700;text-decoration:none;white-space:nowrap}
+.near .sw{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:99px;margin-right:6px}
 .item p.hen{color:var(--blue-d);font-weight:600}
 .item p.hen.now{color:#8A5200}
 .item p.hen.late{color:var(--red)}
@@ -550,7 +554,7 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
     $('#photoWait').hidden = t === 'map'; $('#backBtn').hidden = t !== 'add';
     $('#title').innerHTML = t === 'home' ? '<small>' + WEEK[new Date().getDay()] + ', ' + dayVi(dayAgo(0)).slice(0, 5) + '</small>' + esc(D.me.name) : TITLES[t];
     document.querySelectorAll('nav button').forEach(function (b) { if (b.dataset.tab === t) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
-    render();
+    render(); if (t === 'home') lookAround();
   }
   window.addEventListener('popstate', function () { if (D && tab === 'add') { show(prev); window.scrollTo(0, prevY); } });
   function drawHenNum() { var t = dayAgo(0), n = allHen().filter(function (h) { return h.date <= t; }).length; $('#henNum').hidden = !n; $('#henNum').textContent = n; }
@@ -574,11 +578,15 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
     // Hẹn tới ngày và quá hẹn. Quản lý thấy cả hẹn của đội.
     var hens = allHen(), today = dayAgo(0), now = hens.filter(function (h) { return h.date <= today; }), soon = hens.length - now.length, seen = {};
     var henShops = now.map(function (h) { return h.s; }).filter(function (s) { if (seen[s.id]) return false; return seen[s.id] = true; });
-    if (hens.length) out += '<div class="card"><div class="head"><h2>' + (now.length ? 'Tới hẹn (' + now.length + ')' : 'Hôm nay không có hẹn') + '</h2>' + (soon || henShops.length > 5 ? '<button type="button" class="link" data-act="henList">' + (soon ? soon + ' hẹn sắp tới' : 'Xem hết') + '</button>' : '') + '</div>' + henShops.slice(0, 5).map(function (s) { return shopRow(s); }).join('') + '</div>';
-    if (admin) out += '<div class="card"><h2>Đội sale</h2>' + teamRows(team) + '</div>';
+    if (hens.length) out += '<div class="card"><div class="head"><h2>' + (now.length ? 'Tới hẹn (' + now.length + ')' : 'Hôm nay không có hẹn') + '</h2>' + (soon || henShops.length > 5 ? '<button type="button" class="link" data-act="henList">' + (soon ? soon + ' hẹn sắp tới' : 'Xem hết') + '</button>' : '') + '</div>' + henShops.slice(0, 5).map(function (s) { return shopRow(s, 'near'); }).join('') + '</div>';
+    var near = nearShops().filter(function (s) { return !seen[s.id]; }), close = near.slice(0, 5), all5 = nearShops().length;
+    var nearCard = '<div class="card"><div class="head"><h2>Quán quanh tôi</h2>' + (near.length > 5 ? '<button type="button" class="link" data-act="nearList">Xem hết ' + all5 + '</button>' : '') + '</div>' + nearNote() +
+      (nearPos ? close.map(function (s) { return shopRow(s, 'near'); }).join('') || '<p class="muted" style="margin:0">Trong 5 km chưa có quán nào cần chào.</p>' : '') + '</div>';
+    if (!admin) out += nearCard;
+    if (admin) out += '<div class="card"><h2>Đội sale</h2>' + teamRows(team) + '</div>' + nearCard;
     // Quán cùng phường, xã đáng quay lại: sắp hết hạn phần mềm hoặc chưa dùng gì, và đã 7 ngày chưa ai tới.
     var last = {}, old = dayAgo(7); (D.visits || []).forEach(function (v) { var d = proofOf(v).at; if (!(last[v.shop] > d)) last[v.shop] = d; });
-    var due = !has ? [] : D.shops.filter(function (s) { return s.area === c.area && !hens.some(function (h) { return h.shop === s.id; }) && (expiring(s) || group(s.software) === 'chua') && (last[s.id] || proofOf(s).at).slice(0, 10) <= old; })
+    var due = !has ? [] : D.shops.filter(function (s) { return s.area === c.area && close.indexOf(s) < 0 && !hens.some(function (h) { return h.shop === s.id; }) && (expiring(s) || group(s.software) === 'chua') && (last[s.id] || proofOf(s).at).slice(0, 10) <= old; })
       .sort(function (a, b) { return expiring(b) - expiring(a) || (streetKey(b.street) === streetKey(c.street)) - (streetKey(a.street) === streetKey(c.street)); }).slice(0, 3);
     if (due.length) out += '<div class="card"><h2>Nên ghé lại gần đây</h2>' + due.map(function (s) { return shopRow(s); }).join('') + '</div>';
     if (!admin || l.some(function (p) { return p.s.mine; })) {
@@ -1264,16 +1272,51 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
 
   // ---- Danh sách ----
   function newest(l) { return l.slice().reverse().sort(function (a, b) { return a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0; }); }
+  // ---- Quán quanh tôi ----
+  // Quán chưa dùng gì hoặc dùng phần mềm khác, gần chỗ đứng nhất. Bỏ quán đã ký, đã từ chối và quán hôm nay đã có người tới.
+  var NEAR = 5000, nearPos = null, nearRun = 0, nearBusy = false, nearErr = '';
+  function lookAround(asked) {
+    if (!asked && (!gpsAuto || nearBusy || (nearPos && Date.now() - nearPos.at < 60000))) return;
+    if (!navigator.geolocation) { nearErr = 'Máy này không định vị được.'; return render(); }
+    var run = ++nearRun, had = nearPos; nearBusy = true; nearErr = ''; if (asked || !had) render();
+    navigator.geolocation.getCurrentPosition(function (p) {
+      if (run !== nearRun) return;
+      nearBusy = false; setAuto(true); nearPos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, at: Date.now() };
+      if (asked || !had || meters(had, nearPos) > 20) drawNear();
+    }, function (e) {
+      if (run !== nearRun) return;
+      nearBusy = false; if (e.code === 1) { setAuto(false); nearPos = null; }
+      nearErr = e.code === 1 ? 'Cho phép trình duyệt dùng vị trí rồi bấm lại.' : 'Chưa tìm được vị trí. Ra chỗ thoáng rồi bấm lại.'; drawNear();
+    }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
+  }
+  function drawNear() { if (D && (tab === 'home' || (tab === 'list' && quick === 'near'))) render(); }
+  function away(s) { return nearPos && s.lat !== '' && s.lat != null ? meters(nearPos, { lat: +s.lat, lng: +s.lng }) : null; }
+  function far(m) { return m < 1000 ? Math.max(10, Math.round(m / 10) * 10) + ' m' : (m < 10000 ? (m / 1000).toFixed(1).replace('.', ',') : Math.round(m / 1000)) + ' km'; }
+  function nearShops() {
+    if (!nearPos) return [];
+    var today = dayAgo(0), been = {}; (D.visits || []).forEach(function (v) { if (proofOf(v).at.slice(0, 10) === today) been[v.shop] = 1; });
+    return D.shops.filter(function (s) {
+      var g = group(s.software), d = away(s);
+      return (g === 'chua' || g === 'doithu') && d !== null && d <= NEAR && s.status !== 'Đã ký' && s.status !== 'Từ chối' && !been[s.id] && proofOf(s).at.slice(0, 10) !== today;
+    }).sort(function (a, b) { return away(a) - away(b); });
+  }
+  function nearNote() {
+    return nearBusy && !nearPos ? '<p class="muted" style="margin:0">Đang tìm vị trí…</p>' :
+      (nearErr ? '<p class="muted" style="margin:0 0 10px">' + nearErr + '</p>' : '') + (nearPos ? '' : '<button type="button" class="btn sec" data-act="near">' + icon('pin') + 'Tìm quán quanh tôi</button>');
+  }
   function shopRow(s, here) {
     var open = openShop === s.id, addr = [s.houseNo, s.street].filter(Boolean).join(' ');
     var rows = !open ? [] : [['SĐT', s.phone], ['Hết hạn', s.expiry && monthVi(s.expiry)], ['Tình trạng', s.status], ['Quy mô', s.size], ['Ghi chú', s.note], ['Cập nhật', dayVi(s.updatedAt) + ', ' + s.by]].filter(function (r) { return r[1]; });
     var tile = function (act, ic, label, cls) { return '<button type="button"' + (cls ? ' class="' + cls + '"' : '') + ' data-act="' + act + '" data-id="' + esc(s.id) + '">' + icon(ic) + '<span>' + label + '</span></button>'; };
-    return '<div class="item"><button type="button" class="shop" data-act="shop" data-id="' + esc(s.id) + '" aria-expanded="' + open + '">' + face(s) + '<span><span class="row1"><b>' + esc(s.name) + '</b><span class="sw ' + group(s.software) + '">' + esc(s.software) + '</span></span>' +
-      '<p>' + esc(here ? [s.type, s.houseNo && 'số ' + s.houseNo].filter(Boolean).join(', ') : [s.type, addr, short(s.area)].join(', ')) + (inOutbox(s.id) ? ', <strong>chờ gửi</strong>' : '') + (expiring(s) ? ', <strong>hết hạn ' + monthVi(s.expiry) + '</strong>' : '') + '</p>' + allHen().filter(function (h) { return h.shop === s.id; }).map(henLine).join('') + '</span></button>' +
+    var d = here === 'near' ? away(s) : null, go = d === null ? '' : '<a class="go" target="_blank" rel="noopener" href="' + dirUrl(s) + '" aria-label="Chỉ đường, cách ' + far(d) + '">' + icon('way') + far(d) + '</a>';
+    var sw = '<span class="sw ' + group(s.software) + '">' + esc(s.software) + '</span>';
+    if (here === 'near') here = '';
+    return '<div class="item' + (go ? ' near' : '') + '"><button type="button" class="shop" data-act="shop" data-id="' + esc(s.id) + '" aria-expanded="' + open + '">' + face(s) + '<span><span class="row1"><b>' + esc(s.name) + '</b>' + (go ? '' : sw) + '</span>' +
+      '<p>' + (go ? sw : '') + esc(go ? [s.type, addr].join(', ') : here ? [s.type, s.houseNo && 'số ' + s.houseNo].filter(Boolean).join(', ') : [s.type, addr, short(s.area)].join(', ')) + (inOutbox(s.id) ? ', <strong>chờ gửi</strong>' : '') + (expiring(s) ? ', <strong>hết hạn ' + monthVi(s.expiry) + '</strong>' : '') + '</p>' + allHen().filter(function (h) { return h.shop === s.id; }).map(henLine).join('') + '</span></button>' + go +
       (!open ? '' : '<div class="open">' + signBox(s) + '<dl>' + rows.map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('') + '</dl><div class="tiles">' +
         (doneToday(s) ? '' : tile('visit', 'cam', 'Ghé lại', 'main')) + tile('hen', 'cal', henOf(s.id) ? 'Đổi hẹn' : 'Hẹn ngày') +
         (s.edit && s.phone ? '<a href="tel:' + esc(s.phone) + '">' + icon('call') + 'Gọi</a>' : '') +
-        (s.lat !== '' ? '<a target="_blank" rel="noopener" href="' + dirUrl(s) + '">' + icon('way') + 'Chỉ đường</a>' : '') +
+        (s.lat !== '' && !go ? '<a target="_blank" rel="noopener" href="' + dirUrl(s) + '">' + icon('way') + 'Chỉ đường</a>' : '') +
         (s.edit ? tile('edit', 'pen', 'Sửa') + tile('del', 'bin', 'Xoá', 'danger') : '') + '</div></div>') + '</div>';
   }
   // Hình ngành của quán, nền theo nhóm phần mềm.
@@ -1281,14 +1324,15 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
   function dirUrl(s) { return 'https://www.google.com/maps/dir/?api=1&amp;destination=' + (+s.lat) + ',' + (+s.lng); }
   function renderList() {
     var q = key($('#q').value);
-    $('#quick').innerHTML = [['hen', 'Có hẹn'], ['mine', 'Tôi nhập'], ['chua', 'Chưa dùng phần mềm'], ['doithu', 'Dùng phần mềm khác'], ['exp', 'Sắp hết hạn']].map(function (x) {
+    $('#quick').innerHTML = [['near', 'Quanh tôi'], ['hen', 'Có hẹn'], ['mine', 'Tôi nhập'], ['chua', 'Chưa dùng phần mềm'], ['doithu', 'Dùng phần mềm khác'], ['exp', 'Sắp hết hạn']].map(function (x) {
       return '<button data-act="quick" data-v="' + x[0] + '" aria-pressed="' + (quick === x[0]) + '">' + x[1] + '</button>';
     }).join('');
-    var hen = quick === 'hen' ? allHen() : [], l = newest(filtered().filter(function (s) {
-      return (!q || key(s.name).indexOf(q) >= 0) && (!quick || (quick === 'hen' ? hen.some(function (h) { return h.shop === s.id; }) : quick === 'mine' ? s.mine : quick === 'exp' ? expiring(s) : group(s.software) === quick));
+    var near = quick === 'near' ? nearShops() : [], hen = quick === 'hen' ? allHen() : [], l = newest(filtered().filter(function (s) {
+      return (!q || key(s.name).indexOf(q) >= 0) && (!quick || (quick === 'near' ? near.indexOf(s) >= 0 : quick === 'hen' ? hen.some(function (h) { return h.shop === s.id; }) : quick === 'mine' ? s.mine : quick === 'exp' ? expiring(s) : group(s.software) === quick));
     }));
     if (quick === 'hen') { var at = {}; hen.forEach(function (h, i) { if (!(h.shop in at)) at[h.shop] = i; }); l.sort(function (a, b) { return at[a.id] - at[b.id]; }); }
-    $('#listBox').innerHTML = '<h2>' + l.length + ' quán</h2>' + (l.length ? l.slice(0, limit).map(function (s) { return shopRow(s); }).join('') : '<p class="muted">Không có quán phù hợp.</p>') +
+    if (quick === 'near') { l.sort(function (a, b) { return away(a) - away(b); }); if (!nearPos) { $('#listBox').innerHTML = '<h2>Quanh tôi</h2>' + nearNote(); return; } }
+    $('#listBox').innerHTML = '<h2>' + l.length + ' quán' + (quick === 'near' ? ' trong 5 km' : '') + '</h2>' + (l.length ? l.slice(0, limit).map(function (s) { return shopRow(s, quick === 'near' ? 'near' : ''); }).join('') : '<p class="muted">Không có quán phù hợp.</p>') +
       (l.length > limit ? '<button class="btn sec" data-act="more">Xem thêm</button>' : '');
   }
 
@@ -1619,7 +1663,9 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
     cancelEdit: function () { resetForm(); form.area.value = remember('bdtt_area') || form.area.value; form.street.value = remember('bdtt_street') || form.street.value; renderAdd(); },
     edit: function (b) { startEdit(b.dataset.id); },
     shop: function (b) { openShop = openShop === b.dataset.id ? '' : b.dataset.id; render(); },
-    quick: function (b) { quick = quick === b.dataset.v ? '' : b.dataset.v; limit = 40; renderList(); },
+    quick: function (b) { quick = quick === b.dataset.v ? '' : b.dataset.v; limit = 40; renderList(); if (quick === 'near') lookAround(!nearPos); },
+    near: function () { lookAround(true); },
+    nearList: function () { quick = 'near'; $('#q').value = ''; $('#fArea').value = ''; $('#fStreet').value = ''; $('#fType').value = ''; limit = 40; openShop = ''; initFilters(); show('list'); window.scrollTo(0, 0); },
     more: function () { limit += 40; renderList(); },
     open: function (b) { openGroup = openGroup === b.dataset.k ? '' : b.dataset.k; renderStats(); },
     mapList: function (b) { map.closePopup(); $('#fArea').value = b.dataset.k; $('#fStreet').value = ''; limit = 40; initFilters(); show('list'); },
@@ -1695,6 +1741,7 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
   $('#photoBox').addEventListener('click', function (e) { if (e.target === this || e.target.tagName === 'IMG') this.close(); });
   window.addEventListener('online', function () { if (D) sendShops(); });
   $('#q').addEventListener('input', renderList);
+  document.addEventListener('visibilitychange', function () { if (!document.hidden && D && tab === 'home') lookAround(); });
   $('#henDate').addEventListener('input', drawHenDays);
   $('#henBox').addEventListener('click', function (e) { if (e.target === this) this.close(); });
   $('#henNote').addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); this.blur(); } });
