@@ -111,6 +111,11 @@ textarea{min-height:64px;resize:vertical;display:block}
 .pickbtn.hen span{flex:1}
 nav button{position:relative}
 nav .num{position:absolute;top:6px;left:calc(50% + 5px);min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:var(--red);color:#fff;font-size:11px;font-weight:700;line-height:18px;text-align:center}
+#exp .tabs{margin:0 0 8px}
+#exp .months{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
+#exp .months button{min-height:46px;padding:0;border:1px solid var(--edge);border-radius:10px;background:#fff;font-size:15px;font-weight:600}
+#exp .months button.past{color:var(--muted);font-weight:400}
+#exp .months button[aria-pressed=true]{background:var(--blue-d);border-color:var(--blue-d);color:#fff;font-weight:600}
 #henBox .grid{margin-bottom:14px}
 #henTitle small{display:block;font-size:14px;font-weight:500;color:var(--muted);letter-spacing:0}
 .savebar .row{display:flex;gap:10px}
@@ -376,7 +381,7 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
             <label class="f"><span class="lbl">SĐT</span><input name="phone" type="tel" maxlength="16"></label>
             <label class="f"><span class="lbl">Số nhà</span><input name="houseNo" maxlength="40"></label>
           </div>
-          <label class="f"><span class="lbl">Phần mềm hết hạn</span><input name="expiry" type="month"></label>
+          <div class="f" id="exp" role="group" aria-labelledby="l-exp"><div class="lbl" id="l-exp"></div><input name="expiry" type="hidden"><div class="tabs" id="expYears"></div><div class="months" id="expMonths"></div></div>
           <div class="f"><div class="lbl" id="l-st">Tình trạng</div><div class="chips" data-chip="status" role="group" aria-labelledby="l-st"></div></div>
           <div class="f"><div class="lbl" id="l-size">Quy mô</div><div class="chips" data-chip="size" role="group" aria-labelledby="l-size"></div></div>
           <label class="f"><span class="lbl">Ghi chú</span><textarea name="note" maxlength="500"></textarea></label>
@@ -697,20 +702,30 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
     resetForm();
   }
   // Giữ khu vực, tuyến và ngành cho quán kế tiếp, vì sale thường đi hết một dãy.
+  // Hết hạn phần mềm: chọn năm rồi chạm tháng, chạm lại là bỏ. Cuối năm thì mở sẵn năm sau vì hạn thường rơi vào đó.
+  var expYear = 0;
+  function drawExp(year) {
+    var v = form.elements.expiry.value, d = new Date(), y = d.getFullYear(), now = y + '-' + two(d.getMonth() + 1), own = +v.slice(0, 4);
+    expYear = year || own || (d.getMonth() >= 9 ? y + 1 : y);
+    var years = [y, y + 1, y + 2]; if (own && years.indexOf(own) < 0) years = years.concat(own).sort();
+    $('#l-exp').textContent = 'Phần mềm hết hạn' + (v ? ': tháng ' + monthVi(v) : '');
+    $('#expYears').innerHTML = years.map(function (x) { return '<button type="button" data-act="expYear" data-v="' + x + '" aria-pressed="' + (x === expYear) + '">' + x + '</button>'; }).join('');
+    $('#expMonths').innerHTML = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map(function (m) { var k = expYear + '-' + two(m); return '<button type="button" data-act="expMonth" data-v="' + k + '"' + (k < now ? ' class="past"' : '') + ' aria-pressed="' + (k === v) + '" aria-label="Tháng ' + m + '/' + expYear + '">T' + m + '</button>'; }).join('');
+  }
   function resetForm() {
     var keep = pick.type;
     ['name', 'houseNo', 'phone', 'expiry', 'note'].forEach(function (n) { form.elements[n].value = ''; });
     $('#swOther').value = '';
     pick = { type: keep || '' }; shopId = newId(); editing = null; gps = null; gpsRun++; allTypes = false; photo = undefined; proof = null; preview = '';
     $('#editBar').hidden = true; $('#saveBtn').textContent = 'Lưu quán'; $('#more').open = false;
-    formHen = null; drawHen(); complain(); drawChips(); drawGps(); drawPhoto(); $('#wardMsg').innerHTML = '';
+    formHen = null; drawHen(); drawExp(); complain(); drawChips(); drawGps(); drawPhoto(); $('#wardMsg').innerHTML = '';
   }
   function startEdit(id) {
     var s = D.shops.filter(function (x) { return x.id === id; })[0];
     if (!s) return;
     resetForm();
     editing = s; shopId = s.id; formHen = henOf(s.id); drawHen();
-    ['area', 'street', 'name', 'houseNo', 'phone', 'expiry', 'note'].forEach(function (n) { form.elements[n].value = s[n]; });
+    ['area', 'street', 'name', 'houseNo', 'phone', 'expiry', 'note'].forEach(function (n) { form.elements[n].value = s[n]; }); drawExp();
     dropGoneArea(); picking = !form.area.value;
     var known = D.lists.phanmem.some(function (x) { return x.v === s.software; });
     pick = { type: s.type, software: known ? s.software : OTHER, size: s.size, status: s.status };
@@ -1661,6 +1676,8 @@ body[data-tab=map] #filterBar{right:auto;width:440px;left:60px}
     logout: logout,
     reload: function () { if (!code) return askCode(); load().then(function (ok) { if (ok) toast('Đã cập nhật'); }); },
     snap: function () { if (gpsAuto) early = { at: Date.now(), pos: shotPlace() }; $('#camIn').click(); },
+    expYear: function (b) { drawExp(+b.dataset.v); },
+    expMonth: function (b) { var e = form.elements.expiry; e.value = e.value === b.dataset.v ? '' : b.dataset.v; drawExp(expYear); },
     own: function (b) { openOwn(b.dataset.id); },
     ownClose: function () { $('#ownBox').close(); },
     ownSet: function (b) {
