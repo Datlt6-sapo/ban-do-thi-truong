@@ -484,12 +484,10 @@ dialog[open]::backdrop{animation:fade .2s}
         <div class="f" data-need="software" style="margin-bottom:4px"><div class="lbl" id="l-sw">Đang dùng phần mềm</div><div class="chips" data-chip="software" role="group" aria-labelledby="l-sw"></div>
           <input id="swOther" aria-label="Tên phần mềm" placeholder="Tên phần mềm" maxlength="40" style="margin-top:8px" hidden></div>
         <div class="f" id="exp" role="group" aria-labelledby="l-exp"><div class="lbl" id="l-exp"></div><input name="expiry" type="hidden"><div class="tabs" id="expYears"></div><div class="months" id="expMonths"></div></div>
+        <label class="f" data-need="phone" style="margin-top:14px"><span class="lbl">SĐT chủ quán</span><input name="phone" type="tel" maxlength="16" autocomplete="off" placeholder="Chưa xin được thì bỏ qua" enterkeyhint="done"></label>
         <button type="button" class="pickbtn hen" id="henBtn" data-act="hen"></button>
-        <details id="more"><summary class="more">SĐT, tình trạng, ghi chú</summary>
-          <div class="two">
-            <label class="f"><span class="lbl">SĐT</span><input name="phone" type="tel" maxlength="16"></label>
-            <label class="f"><span class="lbl">Số nhà</span><input name="houseNo" maxlength="40"></label>
-          </div>
+        <details id="more"><summary class="more">Tình trạng, số nhà, ghi chú</summary>
+          <label class="f"><span class="lbl">Số nhà</span><input name="houseNo" maxlength="40"></label>
           <div class="f"><div class="lbl" id="l-st">Tình trạng</div><div class="chips" data-chip="status" role="group" aria-labelledby="l-st"></div></div>
           <div class="f"><div class="lbl" id="l-size">Quy mô</div><div class="chips" data-chip="size" role="group" aria-labelledby="l-size"></div></div>
           <label class="f"><span class="lbl">Ghi chú</span><textarea name="note" maxlength="500"></textarea></label>
@@ -1355,7 +1353,7 @@ dialog[open]::backdrop{animation:fade .2s}
     if (miss) return complain(miss[0], miss[1]);
     complain();
     x.phone = x.phone.replace(/\D/g, '');
-    if (x.phone && !/^\d{9,11}$/.test(x.phone)) { $('#more').open = true; return complain('', 'Số điện thoại cần 9 đến 11 số.'); }
+    if (x.phone && !/^\d{9,11}$/.test(x.phone)) return complain('phone', 'Số điện thoại cần 9 đến 11 số.');
     if (x.expiry && !/^\d{4}-(0[1-9]|1[0-2])$/.test(x.expiry)) return complain('', 'Chọn lại tháng hết hạn.');
     if (!editing && must() && farOff(gps)) return pinThenSave(force);
     var c = current(), known = c.st || c.list[0];
