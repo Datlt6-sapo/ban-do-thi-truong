@@ -368,9 +368,9 @@ dialog[open]::backdrop{animation:fade .2s}
 .meta svg.i,.cksw svg.i{width:14px;height:14px;color:var(--ok)}
 .tel{display:inline-flex;align-items:center;gap:4px;color:var(--ok)}
 .pot{color:#5A667D}
-.rate{display:flex;align-items:center;gap:6px;margin:10px 0;font-size:14px}
-.rate span{color:var(--muted);margin-right:auto}
-.rate button{min-height:44px;min-width:64px;padding:0 12px;border:1px solid var(--edge);border-radius:99px;background:#fff;font-weight:600}
+.rate{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0;font-size:14px}
+.rate span{color:var(--muted);flex:1 0 100%}
+.rate button{flex:1 0 auto;min-height:44px;padding:0 10px;border:1px solid var(--edge);border-radius:99px;background:#fff;font-weight:600}
 .rate button[aria-pressed=true]{background:var(--blue-d);border-color:var(--blue-d);color:#fff}
 .pot.hi{padding:1px 8px;border-radius:99px;background:#FFE3D6;color:#9A3412}
 .cklbl{font-size:14px;font-weight:600;margin:16px 0 0}
@@ -1528,7 +1528,8 @@ dialog[open]::backdrop{animation:fade .2s}
       (nearErr ? '<p class="muted" style="margin:0 0 10px">' + nearErr + '</p>' : '') + (nearPos ? '' : '<button type="button" class="btn sec" data-act="near">' + icon('pin') + 'Tìm quán quanh tôi</button>');
   }
   // ---- Tiềm năng: sale tự đánh giá sau khi gặp quán ----
-  var POT = ['Cao', 'Vừa', 'Thấp'];
+  var POT = ['Cao', 'Vừa', 'Thấp', 'Không có'];
+  function potText(v) { return v === 'Không có' ? 'Không tiềm năng' : 'Tiềm năng ' + v.toLowerCase(); }
   function isHot(s) { return s.potential === 'Cao'; }
   function potPick(s) {
     return '<div class="rate" role="group" aria-label="Đánh giá tiềm năng"><span>Tiềm năng</span>' + POT.map(function (v) { return '<button type="button" data-act="rate" data-id="' + esc(s.id) + '" data-v="' + v + '" aria-pressed="' + (s.potential === v) + '">' + v + '</button>'; }).join('') + '</div>';
@@ -1546,10 +1547,10 @@ dialog[open]::backdrop{animation:fade .2s}
       outbox.push({ x: x, local: Object.assign({}, s, { potential: v }), force: true, fresh: o ? o.fresh : false, tried: !!o, by: D.me.name });
     }
     if (!keepOutbox()) toast('Máy gần đầy bộ nhớ. Đừng đóng app khi chưa gửi xong.');
-    showLocal(inOutbox(s.id).local); persist(); render(); toast(v ? 'Tiềm năng ' + v.toLowerCase() : 'Đã bỏ đánh giá'); sendShops();
+    showLocal(inOutbox(s.id).local); persist(); render(); toast(v ? potText(v) : 'Đã bỏ đánh giá'); sendShops();
   }
   function metaLine(s) {
-    var out = (s.potential ? '<span class="pot' + (isHot(s) ? ' hi' : '') + '">Tiềm năng ' + s.potential.toLowerCase() + '</span>' : '') + (s.phone ? '<span class="tel">' + icon('call') + 'Có SĐT</span>' : '');
+    var out = (s.potential ? '<span class="pot' + (isHot(s) ? ' hi' : '') + '">' + potText(s.potential) + '</span>' : '') + (s.phone ? '<span class="tel">' + icon('call') + 'Có SĐT</span>' : '');
     return out && '<p class="meta">' + out + '</p>';
   }
   function shopRow(s, here) {
