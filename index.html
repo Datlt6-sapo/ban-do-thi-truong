@@ -368,6 +368,10 @@ dialog[open]::backdrop{animation:fade .2s}
 .meta svg.i,.cksw svg.i{width:14px;height:14px;color:var(--ok)}
 .tel{display:inline-flex;align-items:center;gap:4px;color:var(--ok)}
 .pot{color:#5A667D}
+.rate{display:flex;align-items:center;gap:6px;margin:10px 0;font-size:14px}
+.rate span{color:var(--muted);margin-right:auto}
+.rate button{min-height:44px;min-width:64px;padding:0 12px;border:1px solid var(--edge);border-radius:99px;background:#fff;font-weight:600}
+.rate button[aria-pressed=true]{background:var(--blue-d);border-color:var(--blue-d);color:#fff}
 .pot.hi{padding:1px 8px;border-radius:99px;background:#FFE3D6;color:#9A3412}
 .cklbl{font-size:14px;font-weight:600;margin:16px 0 0}
 .cklbl+.hours{margin-top:4px}.cklbl+.cksw{margin-top:6px}
@@ -485,6 +489,7 @@ dialog[open]::backdrop{animation:fade .2s}
           <input id="swOther" aria-label="Tên phần mềm" placeholder="Tên phần mềm" maxlength="40" style="margin-top:8px" hidden></div>
         <div class="f" id="exp" role="group" aria-labelledby="l-exp"><div class="lbl" id="l-exp"></div><input name="expiry" type="hidden"><div class="tabs" id="expYears"></div><div class="months" id="expMonths"></div></div>
         <label class="f" data-need="phone" style="margin-top:14px"><span class="lbl">SĐT chủ quán</span><input name="phone" type="tel" maxlength="16" autocomplete="off" placeholder="Chưa xin được thì bỏ qua" enterkeyhint="done"></label>
+        <div class="f"><div class="lbl" id="l-pot">Bạn thấy quán này tiềm năng không?</div><div class="chips" data-chip="potential" role="group" aria-labelledby="l-pot"></div></div>
         <button type="button" class="pickbtn hen" id="henBtn" data-act="hen"></button>
         <details id="more"><summary class="more">Tình trạng, số nhà, ghi chú</summary>
           <label class="f"><span class="lbl">Số nhà</span><input name="houseNo" maxlength="40"></label>
@@ -734,6 +739,7 @@ dialog[open]::backdrop{animation:fade .2s}
     // Ngành cũ đã bị bỏ khỏi danh mục vẫn hiện khi sửa quán.
     chips('type', (pick.type && !known ? [{ v: pick.type }] : []).concat(few).map(pair), few.length < types.length ? '<button type="button" class="more" data-act="allTypes">Thêm ngành</button>' : '');
     chips('software', D.lists.phanmem.map(pair).concat([[OTHER, 'Khác']]));
+    chips('potential', POT.map(function (v) { return [v, v]; }));
     chips('size', D.lists.quymo.map(pair));
     chips('status', D.lists.tinhtrang.map(pair));
     $('#swOther').hidden = pick.software !== OTHER; drawExp(expYear);
@@ -832,7 +838,7 @@ dialog[open]::backdrop{animation:fade .2s}
     ['area', 'street', 'name', 'houseNo', 'phone', 'expiry', 'note'].forEach(function (n) { form.elements[n].value = s[n]; }); expYear = 0;
     dropGoneArea(); picking = !form.area.value;
     var known = D.lists.phanmem.some(function (x) { return x.v === s.software; });
-    pick = { type: s.type, software: known ? s.software : OTHER, size: s.size, status: s.status };
+    pick = { type: s.type, software: known ? s.software : OTHER, size: s.size, status: s.status, potential: s.potential };
     if (!known) $('#swOther').value = s.software;
     if (s.photo && !photoCache[s.photo] && !waitingFor(s.id)) loadPhoto(s);
     if (s.lat !== '') { gps = { lat: +s.lat, lng: +s.lng }; checkWard(0); }
@@ -1346,7 +1352,7 @@ dialog[open]::backdrop{animation:fade .2s}
   function save(force) {
     var v = function (n) { return form.elements[n].value.trim(); };
     var sw = pick.software === OTHER ? $('#swOther').value.trim() : pick.software;
-    var x = { id: shopId, area: v('area'), street: v('street'), name: v('name'), type: pick.type, software: sw, size: pick.size, status: pick.status,
+    var x = { id: shopId, area: v('area'), street: v('street'), name: v('name'), type: pick.type, software: sw, size: pick.size, status: pick.status, potential: pick.potential || '',
       houseNo: v('houseNo'), phone: v('phone'), expiry: v('expiry'), note: v('note'), lat: gps ? gps.lat : '', lng: gps ? gps.lng : '', acc: gps ? gps.acc : '', visitAt: Date.now() };
     var miss = [['area', 'Chọn phường, xã'], ['street', 'Nhập tuyến đường'], ['name', 'Nhập tên quán'], ['type', 'Chọn ngành'],
       ['software', pick.software === OTHER ? 'Nhập tên phần mềm' : 'Chọn phần mềm. Chưa hỏi được thì chọn Chưa rõ']].filter(function (m) { return !x[m[0]]; })[0];
@@ -1521,32 +1527,41 @@ dialog[open]::backdrop{animation:fade .2s}
     return nearBusy && !nearPos ? '<p class="muted" style="margin:0">Đang tìm vị trí…</p>' :
       (nearErr ? '<p class="muted" style="margin:0 0 10px">' + nearErr + '</p>' : '') + (nearPos ? '' : '<button type="button" class="btn sec" data-act="near">' + icon('pin') + 'Tìm quán quanh tôi</button>');
   }
-  // ---- Tiềm năng: tự chấm từ thông tin đã nhập. Từ 3 điểm là cao, 2 là vừa. Quán đã dùng Sapo, Đã ký, Từ chối thì không chấm. ----
-  function hot(s) {
-    var g = group(s.software), n = 0, why = [], add = function (k, w) { n += k; why.push(w); };
-    if (g === 'sapo' || s.status === 'Đã ký' || s.status === 'Từ chối') return null;
-    if (s.status === 'Quan tâm' || s.status === 'Hẹn demo') add(3, s.status.toLowerCase()); else if (s.status === 'Đã gặp') add(1, 'đã gặp');
-    if (g === 'chua') add(2, 'chưa dùng phần mềm');
-    if (g === 'doithu' && s.expiry && leftMonths(s) >= -2 && s.expiry + '-01' <= dayAgo(-60)) add(3, leftMonths(s) < 0 ? 'phần mềm đã hết hạn' : 'phần mềm sắp hết hạn');
-    if (s.phone) add(1, 'có SĐT');
-    if (s.size === 'Vừa') add(1, 'quy mô vừa'); else if (s.size === 'Lớn' || s.size === 'Chuỗi') add(2, s.size === 'Lớn' ? 'quy mô lớn' : 'chuỗi');
-    return { n: n, level: n >= 3 ? 'cao' : n === 2 ? 'vừa' : 'thấp', why: why };
+  // ---- Tiềm năng: sale tự đánh giá sau khi gặp quán ----
+  var POT = ['Cao', 'Vừa', 'Thấp'];
+  function isHot(s) { return s.potential === 'Cao'; }
+  function potPick(s) {
+    return '<div class="rate" role="group" aria-label="Đánh giá tiềm năng"><span>Tiềm năng</span>' + POT.map(function (v) { return '<button type="button" data-act="rate" data-id="' + esc(s.id) + '" data-v="' + v + '" aria-pressed="' + (s.potential === v) + '">' + v + '</button>'; }).join('') + '</div>';
   }
-  function isHot(s) { var h = hot(s); return !!h && h.level === 'cao'; }
+  // Đánh giá ngay ở danh sách, khỏi mở phần sửa. Chạm lại mức đang chọn là bỏ.
+  function rate(s, v) {
+    v = s.potential === v ? '' : v;
+    var o = inOutbox(s.id);
+    if (o && o !== shopSending) { o.x.potential = o.local.potential = v; }
+    else {
+      var x = { id: s.id, visitAt: o ? o.x.visitAt : Date.now() };
+      ['area', 'street', 'name', 'type', 'software', 'size', 'status', 'houseNo', 'phone', 'expiry', 'note', 'lat', 'lng'].forEach(function (k) { x[k] = s[k]; });
+      x.acc = s.c && s.c[2] || ''; x.potential = v; if (!o) x.rateOnly = 1; // không tính là một lần cập nhật quán
+      outbox = outbox.filter(function (y) { return y !== o; });
+      outbox.push({ x: x, local: Object.assign({}, s, { potential: v }), force: true, fresh: o ? o.fresh : false, tried: !!o, by: D.me.name });
+    }
+    if (!keepOutbox()) toast('Máy gần đầy bộ nhớ. Đừng đóng app khi chưa gửi xong.');
+    showLocal(inOutbox(s.id).local); persist(); render(); toast(v ? 'Tiềm năng ' + v.toLowerCase() : 'Đã bỏ đánh giá'); sendShops();
+  }
   function metaLine(s) {
-    var h = hot(s), out = (h && h.level !== 'thấp' ? '<span class="pot ' + (h.level === 'cao' ? 'hi' : '') + '">Tiềm năng ' + h.level + '</span>' : '') + (s.phone ? '<span class="tel">' + icon('call') + 'Có SĐT</span>' : '');
+    var out = (s.potential ? '<span class="pot' + (isHot(s) ? ' hi' : '') + '">Tiềm năng ' + s.potential.toLowerCase() + '</span>' : '') + (s.phone ? '<span class="tel">' + icon('call') + 'Có SĐT</span>' : '');
     return out && '<p class="meta">' + out + '</p>';
   }
   function shopRow(s, here) {
     var open = openShop === s.id, addr = [s.houseNo, s.street].filter(Boolean).join(' ');
-    var rows = !open ? [] : [['SĐT', s.phone], ['Hết hạn', s.expiry && monthVi(s.expiry)], ['Tình trạng', s.status], ['Quy mô', s.size], ['Tiềm năng', (function (h) { return h && h.level.charAt(0).toUpperCase() + h.level.slice(1) + (h.why.length ? ': ' + h.why.join(', ') : ''); })(hot(s))], ['Ghi chú', s.note], ['Phụ trách', s.h && holder(s)], ['Cập nhật', dayVi(s.updatedAt) + ', ' + s.by]].filter(function (r) { return r[1]; });
+    var rows = !open ? [] : [['SĐT', s.phone], ['Hết hạn', s.expiry && monthVi(s.expiry)], ['Tình trạng', s.status], ['Quy mô', s.size], ['Tiềm năng', !s.edit && s.potential], ['Ghi chú', s.note], ['Phụ trách', s.h && holder(s)], ['Cập nhật', dayVi(s.updatedAt) + ', ' + s.by]].filter(function (r) { return r[1]; });
     var tile = function (act, ic, label, cls) { return '<button type="button"' + (cls ? ' class="' + cls + '"' : '') + ' data-act="' + act + '" data-id="' + esc(s.id) + '">' + icon(ic) + '<span>' + label + '</span></button>'; };
     var d = here === 'near' ? away(s) : null, go = d === null ? '' : '<a class="go" target="_blank" rel="noopener" href="' + dirUrl(s) + '" aria-label="Chỉ đường, cách ' + far(d) + '">' + icon('way') + far(d) + '</a>';
     var sw = '<span class="sw ' + group(s.software) + '">' + esc(s.software) + '</span>';
     if (here === 'near') here = '';
     return '<div class="item' + (go ? ' near' : '') + '"><button type="button" class="shop" data-act="shop" data-id="' + esc(s.id) + '" aria-expanded="' + open + '">' + face(s) + '<span><span class="row1"><b>' + esc(s.name) + '</b>' + (go ? '' : sw) + '</span>' +
       '<p>' + (go ? sw : '') + esc(go ? [s.type, addr].join(', ') : here ? [s.type, s.houseNo && 'số ' + s.houseNo].filter(Boolean).join(', ') : [s.type, addr, short(s.area)].join(', ')) + (inOutbox(s.id) ? ', <strong>chờ gửi</strong>' : '') + (expiring(s) ? ', <strong>hết hạn ' + monthVi(s.expiry) + '</strong>' : hunted(s) ? ', <strong>đã hết hạn ' + monthVi(s.expiry) + '</strong>' : '') + '</p>' + metaLine(s) + allHen().filter(function (h) { return h.shop === s.id; }).map(henLine).join('') + holdLine(s) + '</span></button>' + go +
-      (!open ? '' : '<div class="open">' + signBox(s) + '<dl>' + rows.map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('') + '</dl><div class="tiles">' +
+      (!open ? '' : '<div class="open">' + signBox(s) + '<dl>' + rows.map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('') + '</dl>' + (s.edit ? potPick(s) : '') + '<div class="tiles">' +
         (locked(s) ? '' : (doneToday(s) ? '' : tile('visit', 'cam', 'Ghé lại', 'main')) + tile('hen', 'cal', henOf(s.id) ? 'Đổi hẹn' : 'Hẹn ngày')) +
         (s.edit && s.phone ? '<a href="tel:' + esc(s.phone) + '">' + icon('call') + 'Gọi</a>' : '') +
         (s.lat !== '' && !go ? '<a target="_blank" rel="noopener" href="' + dirUrl(s) + '">' + icon('way') + 'Chỉ đường</a>' : '') +
@@ -1557,14 +1572,13 @@ dialog[open]::backdrop{animation:fade .2s}
   function dirUrl(s) { return 'https://www.google.com/maps/dir/?api=1&amp;destination=' + (+s.lat) + ',' + (+s.lng); }
   function renderList() {
     var q = key($('#q').value);
-    $('#quick').innerHTML = [['near', 'Quanh tôi'], ['hen', 'Có hẹn'], ['mine', D.me.admin ? 'Tôi nhập' : 'Tôi giữ'], ['hot', 'Tiềm năng cao'], ['sdt', 'Có SĐT']].concat(D.me.admin ? [] : [['lose', 'Sắp mất giữ']], [['free', 'Chưa ai giữ'], ['chua', 'Chưa dùng phần mềm'], ['doithu', 'Dùng phần mềm khác'], ['exp', 'Sắp hết hạn'], ['noexp', 'Chưa hỏi hạn'], ['nosdt', 'Chưa có SĐT']]).map(function (x) {
+    $('#quick').innerHTML = [['near', 'Quanh tôi'], ['hen', 'Có hẹn'], ['mine', D.me.admin ? 'Tôi nhập' : 'Tôi giữ'], ['hot', 'Tiềm năng cao'], ['sdt', 'Có SĐT']].concat(D.me.admin ? [] : [['lose', 'Sắp mất giữ']], [['free', 'Chưa ai giữ'], ['chua', 'Chưa dùng phần mềm'], ['doithu', 'Dùng phần mềm khác'], ['exp', 'Sắp hết hạn'], ['noexp', 'Chưa hỏi hạn'], ['nosdt', 'Chưa có SĐT'], ['norate', 'Chưa đánh giá']]).map(function (x) {
       return '<button data-act="quick" data-v="' + x[0] + '" aria-pressed="' + (quick === x[0]) + '">' + x[1] + '</button>';
     }).join('');
     var on = $('#quick [aria-pressed=true]'); if (on) $('#quick').scrollLeft = on.offsetLeft - $('#quick').offsetLeft - 12;
     var hunt = quick === 'exp' ? huntShops() : [], near = quick === 'near' ? nearShops() : [], hen = quick === 'hen' ? allHen() : [], l = newest(filtered().filter(function (s) {
-      return (!q || key(s.name).indexOf(q) >= 0) && (!quick || (quick === 'near' ? near.indexOf(s) >= 0 : quick === 'hen' ? hen.some(function (h) { return h.shop === s.id; }) : quick === 'mine' ? (D.me.admin ? s.mine : mineNow(s) || (s.mine && !!inOutbox(s.id))) : quick === 'lose' ? soonFree(s) && !doneToday(s) : quick === 'hot' ? isHot(s) && !locked(s) : quick === 'sdt' ? !!s.phone : quick === 'nosdt' ? !s.phone && !locked(s) : quick === 'free' ? !!s.h && !held(s) : quick === 'exp' ? hunt.indexOf(s) >= 0 && (!huntWho || keeper(s) === huntWho) : quick === 'noexp' ? rival(s) && !s.expiry && (D.me.admin || mineNow(s)) : group(s.software) === quick));
+      return (!q || key(s.name).indexOf(q) >= 0) && (!quick || (quick === 'near' ? near.indexOf(s) >= 0 : quick === 'hen' ? hen.some(function (h) { return h.shop === s.id; }) : quick === 'mine' ? (D.me.admin ? s.mine : mineNow(s) || (s.mine && !!inOutbox(s.id))) : quick === 'lose' ? soonFree(s) && !doneToday(s) : quick === 'hot' ? isHot(s) && !locked(s) : quick === 'norate' ? !s.potential && !locked(s) : quick === 'sdt' ? !!s.phone : quick === 'nosdt' ? !s.phone && !locked(s) : quick === 'free' ? !!s.h && !held(s) : quick === 'exp' ? hunt.indexOf(s) >= 0 && (!huntWho || keeper(s) === huntWho) : quick === 'noexp' ? rival(s) && !s.expiry && (D.me.admin || mineNow(s)) : group(s.software) === quick));
     }));
-    if (quick === 'hot') l.sort(function (a, b) { return hot(b).n - hot(a).n; });
     if (quick === 'hen') { var at = {}; hen.forEach(function (h, i) { if (!(h.shop in at)) at[h.shop] = i; }); l.sort(function (a, b) { return at[a.id] - at[b.id]; }); }
     if (quick === 'near') { l.sort(function (a, b) { return away(a) - away(b); }); if (!nearPos) { $('#listBox').innerHTML = '<h2>Quanh tôi</h2>' + nearNote(); return; } }
     if (quick === 'exp') {
@@ -1575,7 +1589,7 @@ dialog[open]::backdrop{animation:fade .2s}
         (l.length > limit ? '<button class="btn sec" data-act="more">Xem thêm</button>' : '');
       return;
     }
-    $('#listBox').innerHTML = '<h2>' + l.length + ' quán' + ({ near: ' trong 5 km', hen: ' có hẹn', lose: ' sắp mất giữ', hot: ' tiềm năng cao', sdt: ' có SĐT', nosdt: ' chưa có SĐT' }[quick] || '') + '</h2>' + (l.length ? l.slice(0, limit).map(function (s) { return shopRow(s, quick === 'near' ? 'near' : ''); }).join('') : '<p class="muted">Không có quán phù hợp.</p>') +
+    $('#listBox').innerHTML = '<h2>' + l.length + ' quán' + ({ near: ' trong 5 km', hen: ' có hẹn', lose: ' sắp mất giữ', hot: ' tiềm năng cao', sdt: ' có SĐT', nosdt: ' chưa có SĐT', norate: ' chưa đánh giá tiềm năng' }[quick] || '') + '</h2>' + (l.length ? l.slice(0, limit).map(function (s) { return shopRow(s, quick === 'near' ? 'near' : ''); }).join('') : '<p class="muted">Không có quán phù hợp.</p>') +
       (l.length > limit ? '<button class="btn sec" data-act="more">Xem thêm</button>' : '');
   }
 
@@ -1697,7 +1711,7 @@ dialog[open]::backdrop{animation:fade .2s}
   function potLine(l) {
     var ids = {}; l.forEach(function (p) { if (p.state === 'ok') ids[p.s.shop || p.s.id] = 1; });
     var x = D.shops.filter(function (s) { return ids[s.id]; }); if (!x.length) return '';
-    return '<p class="cklbl">Chất lượng</p><p class="cksw"><span>' + icon('call') + 'Có SĐT <b>' + x.filter(function (s) { return s.phone; }).length + '/' + x.length + '</b></span><span>Tiềm năng cao <b>' + x.filter(isHot).length + '</b></span></p>';
+    return '<p class="cklbl">Chất lượng</p><p class="cksw"><span>' + icon('call') + 'Có SĐT <b>' + x.filter(function (s) { return s.phone; }).length + '/' + x.length + '</b></span><span>Tiềm năng cao <b>' + x.filter(isHot).length + '</b></span><span>Chưa đánh giá <b>' + x.filter(function (s) { return !s.potential; }).length + '</b></span></p>';
   }
   function swLine(l) {
     var c = countBy(l.filter(function (p) { return p.state === 'ok'; }), function (p) { var s = p.s; return (s.shop && D.shops.filter(function (x) { return x.id === s.shop; })[0] || s).software || 'Chưa rõ'; });
@@ -2024,6 +2038,7 @@ dialog[open]::backdrop{animation:fade .2s}
     pickDone: closePicker,
     useStreet: function (b) { form.area.value = b.dataset.area; form.street.value = b.dataset.street; closePicker(); },
     cancelEdit: function () { resetForm(); form.area.value = remember('bdtt_area') || form.area.value; form.street.value = remember('bdtt_street') || form.street.value; renderAdd(); },
+    rate: function (b) { var s = D.shops.filter(function (x) { return x.id === b.dataset.id; })[0]; if (s) rate(s, b.dataset.v); },
     edit: function (b) { startEdit(b.dataset.id); },
     shop: function (b) { openShop = openShop === b.dataset.id ? '' : b.dataset.id; render(); if (openShop) flash('opened', 300); },
     loseList: function () { acts.nearList(); quick = 'lose'; renderList(); },
