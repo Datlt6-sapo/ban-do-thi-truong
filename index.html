@@ -421,7 +421,8 @@ dialog[open]::backdrop{animation:fade .2s}
           <label class="f" data-need="street" style="margin-bottom:10px"><span class="lbl">Tuyến đường</span><input name="street" list="streetList" autocomplete="off" placeholder="VD: Lê Duẩn" enterkeyhint="done"></label>
           <datalist id="streetList"></datalist>
           <div class="chips" id="recent"></div>
-          <button type="button" class="btn" data-act="pickDone" style="margin-top:14px">Tiếp tục</button>
+          <p class="msg err" id="hereMsg" role="alert" style="margin:14px 0 0" hidden></p>
+          <button type="button" class="btn" id="pickBtn" data-act="pickDone" style="margin-top:14px">Tiếp tục</button>
         </div>
         <label class="done" id="doneRow" hidden><input type="checkbox" id="doneBox"><span>Đã đi hết tuyến này</span></label>
       </div>
@@ -621,7 +622,7 @@ dialog[open]::backdrop{animation:fade .2s}
     if (t === 'add' && tab !== 'add') { prev = tab || 'home'; prevY = window.scrollY; history.pushState({ add: 1 }, ''); }
     // Bấm Đổi tuyến rồi bỏ ngang thì vẫn đi tiếp tuyến cũ.
     if (t !== 'add' && tab === 'add' && picking && !editing && remember('bdtt_area') && remember('bdtt_street')) {
-      form.area.value = remember('bdtt_area'); dropGoneArea(); form.street.value = remember('bdtt_street'); picking = !form.area.value; hereRun++; $('#hereBtn').textContent = HERE; complain();
+      form.area.value = remember('bdtt_area'); dropGoneArea(); form.street.value = remember('bdtt_street'); picking = !form.area.value; stopHere(); complain();
     }
     if (t !== 'map') { route = null; document.body.classList.remove('onroute'); }
     tab = t; document.body.dataset.tab = t;
@@ -631,6 +632,7 @@ dialog[open]::backdrop{animation:fade .2s}
     $('#title').innerHTML = t === 'home' ? '<small>' + WEEK[new Date().getDay()] + ', ' + dayVi(dayAgo(0)).slice(0, 5) + '</small>' + esc(D.me.name) : TITLES[t];
     document.querySelectorAll('nav button').forEach(function (b) { if (b.dataset.tab === t) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     render(); play(); if (t === 'home') lookAround();
+    if (t === 'add' && picking && !editing && must()) findHere(true);
   }
   window.addEventListener('popstate', function () { if (D && tab === 'add') { show(prev); window.scrollTo(0, prevY); } });
   function drawHenNum() { var t = dayAgo(0), n = allHen().filter(function (h) { return h.date <= t; }).length; $('#henNum').hidden = !n; $('#henNum').textContent = n; }
@@ -745,7 +747,7 @@ dialog[open]::backdrop{animation:fade .2s}
     if (provinceOf(v)) remember('bdtt_huyen', districtOf(v));
     if (sheetFor === 'filter') { $('#fArea').value = v; $('#fStreet').value = ''; openGroup = ''; limit = 40; initFilters(); return render(); }
     if (form.area.value !== v && !editing) form.street.value = '';
-    form.area.value = v; hereRun++; $('#hereBtn').textContent = HERE; $('#wardMsg').innerHTML = ''; complain(); renderAdd();
+    form.area.value = v; stopHere(); $('#wardMsg').innerHTML = ''; complain(); renderAdd();
   }
 
   function initForm() {
@@ -793,8 +795,8 @@ dialog[open]::backdrop{animation:fade .2s}
     drawChips(); drawGps(); drawPhoto(); show('add'); window.scrollTo(0, 0);
   }
   function drawGps(t) {
-    $('#gpsBtn').innerHTML = '<svg class="i"><use href="#i-pin"/></svg>' + (t || (gps ? 'Đã ghim' : 'Ghim vị trí'));
-    $('#gpsBtn').classList.toggle('on', !!gps && !t); drawDup(); drawWhere();
+    $('#gpsBtn').innerHTML = '<svg class="i"><use href="#i-pin"/></svg>' + (t || (!gps ? 'Ghim vị trí' : farOff(gps) ? 'Ghim lại' : 'Đã ghim'));
+    $('#gpsBtn').classList.toggle('on', !!gps && !t && !farOff(gps)); drawDup(); drawWhere();
   }
   // ---- Địa chỉ thật tại chỗ đứng: số nhà, tên đường từ Google Maps; phường, xã từ ranh giới ----
   var addrMemo = {}, addrWait = 7000;
@@ -864,18 +866,35 @@ dialog[open]::backdrop{animation:fade .2s}
     showVisit(v); queuePhoto(id, photo, proof, v); passHen(s.id); resetForm(); persist(); toast('Đã ghé lại ' + s.name); render(); window.scrollTo(0, 0);
   }
   var HERE = 'Lấy theo vị trí của tôi';
+  // Sale phải có vị trí mới chọn được tuyến và lưu được check-in. Quản lý nhập từ văn phòng nên không bắt buộc.
+  var DENIED = 'Chưa cho phép vị trí. Vào cài đặt trình duyệt, cho phép vị trí cho trang này rồi bấm lại.', NOPOS = 'Chưa lấy được vị trí. Bật định vị của máy, cho phép trang này dùng vị trí rồi bấm lại.';
+  function must() { return !!D && !D.me.admin; }
+  function farOff(pos) { return !pos ? NOPOS : pos.acc > 100 ? 'Vị trí đang lệch ' + Math.round(pos.acc) + ' m. Ra chỗ thoáng, bật vị trí chính xác rồi bấm lại.' : ''; }
+  // Bấm Lưu khi chưa ghim: ghim rồi lưu tiếp. Ghim xong mà app có câu hỏi về đường hay phường xã thì dừng cho sale trả lời.
+  function pinThenSave(force) {
+    var id = shopId; complain(); $('#formMsg').innerHTML = '<div class="msg warn">Đang ghim vị trí…</div>';
+    locate(true, function (err) {
+      if (!D || id !== shopId || tab !== 'add') return;
+      if (err || farOff(gps)) return complain('', err || farOff(gps));
+      Promise.all([borders(), addressOf(gps)]).catch(function () {}).then(function () { setTimeout(function () {
+        if (!D || id !== shopId || tab !== 'add') return;
+        complain(); if (!$('#roadMsg').innerHTML && !$('#wardMsg').innerHTML) save(force);
+      }, 60); });
+    });
+  }
   function setAuto(on) { gpsAuto = on; remember('bdtt_gps', on ? '1' : ''); }
-  function locate(quiet) {
-    if (!navigator.geolocation) { if (!quiet) toast('Máy này không định vị được.'); return; }
-    var run = ++gpsRun; drawGps('Đang ghim…');
+  function locate(quiet, done) {
+    if (!navigator.geolocation) { if (done) done(NOPOS); else if (!quiet) toast('Máy này không định vị được.'); return; }
+    var run = ++gpsRun, id = shopId; drawGps('Đang ghim…');
     navigator.geolocation.getCurrentPosition(function (p) {
-      if (run !== gpsRun) return;
+      // Ảnh vừa chụp đã ghim giúp trong lúc chờ thì dùng luôn.
+      if (run !== gpsRun) { if (done && gps && id === shopId) done(); return; }
       gps = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, at: Date.now() }; setAuto(true); drawGps(); checkWard(p.coords.accuracy);
-      if (p.coords.accuracy > 100) toast('Vị trí có thể lệch ' + Math.round(p.coords.accuracy) + ' m. Bấm để ghim lại.');
+      if (done) done(); else if (p.coords.accuracy > 100) toast('Vị trí có thể lệch ' + Math.round(p.coords.accuracy) + ' m. Bấm để ghim lại.');
     }, function (e) {
       if (e.code === 1) setAuto(false);
-      if (run !== gpsRun) return;
-      drawGps(); if (!quiet) toast(e.code === 1 ? 'Cho phép trình duyệt dùng vị trí rồi bấm lại.' : 'Chưa ghim được. Vẫn lưu quán được.');
+      if (run !== gpsRun) { if (done && gps && id === shopId) done(); return; }
+      drawGps(); if (done) done(e.code === 1 ? DENIED : NOPOS); else if (!quiet) toast(e.code === 1 ? DENIED : 'Chưa ghim được. Ra chỗ thoáng rồi bấm lại.');
     }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 5000 });
   }
   // ---- Ảnh bảng hiệu ----
@@ -1091,9 +1110,14 @@ dialog[open]::backdrop{animation:fade .2s}
       if (!D) return;
       pf.hash = im.hash;
       var v = { id: id, shop: s.id, name: s.name, type: s.type, area: s.area, street: s.street, lat: '', lng: '', createdAt: fmt(at).slice(0, 16), photo: '', by: D.me.name, mine: true, c: [fmt(at), fmt(at), '', '', '', ''] };
-      var draft = im.print(info); showVisit(v); queuePhoto(id, draft, pf, v); if (visitForm && tab === 'add' && !editing) { passHen(s.id); resetForm(); } persist(); toast('Đã ghé lại ' + s.name); render();
+      var draft = im.print(info); showVisit(v); queuePhoto(id, draft, pf, v); if (visitForm && tab === 'add' && !editing) { passHen(s.id); resetForm(); } persist(); toast(must() ? 'Đang ghim vị trí…' : 'Đã ghé lại ' + s.name); render();
       return place.then(function (r) {
         var pos = r[0], w = waitingFor(id); if (!w || !D) return;
+        if (must() && farOff(pos)) { // không có vị trí thì không nhận lần ghé này
+          waiting = waiting.filter(function (y) { return y !== w; }); keepWaiting(); D.visits = D.visits.filter(function (y) { return y.id !== id; }); persist();
+          return toast('Chưa ghé lại được. ' + farOff(pos).replace('bấm lại', 'ghé lại'));
+        }
+        if (must()) toast('Đã ghé lại ' + s.name);
         if (!pos) return toast('Chưa tính điểm: không có định vị. Cho phép vị trí rồi ghé lại lần nữa.');
         pf.lat = pos.lat; pf.lng = pos.lng; pf.acc = pos.acc; v.lat = pos.lat; v.lng = pos.lng; v.c[2] = String(Math.round(pos.acc || 0));
         var again = function (a) { info.lines = [title].concat(stampInfo(true, pos, r[1], c, a).lines); w.data = im.print(info); w.proof = pf; w.visit = v; keepWaiting(); };
@@ -1202,26 +1226,40 @@ dialog[open]::backdrop{animation:fade .2s}
       $('#wardMsg').innerHTML = '<div class="msg warn">Vị trí ở ' + esc(a) + ', đang chọn ' + esc(now) + '. <button type="button" class="link" data-act="useWard" data-v="' + esc(a) + '" style="min-height:0">Đổi sang ' + esc(short(a)) + '</button></div>';
     });
   }
-  // Đang chọn tuyến: lấy phường xã nơi sale đang đứng. Tự chạy thì không đè lên thứ sale vừa chọn tay.
-  var hereRun = 0;
-  function findHere(quiet) {
-    if (!navigator.geolocation) { if (!quiet) toast('Máy này không định vị được.'); return; }
-    var run = ++hereRun, was = form.area.value; $('#hereBtn').textContent = 'Đang tìm vị trí…';
-    var end = function (t) { if (run !== hereRun) return; $('#hereBtn').textContent = HERE; if (t && !quiet) toast(t); };
+  // Đang chọn tuyến: lấy phường xã và tên đường nơi sale đang đứng. Tự chạy thì không đè lên thứ sale vừa chọn tay.
+  var hereRun = 0, herePos = null;
+  function hereText(t) { $('#hereBtn').textContent = t || HERE; $('#pickBtn').textContent = t || 'Tiếp tục'; }
+  function hereSay(t) { $('#hereMsg').hidden = !t; $('#hereMsg').textContent = t || ''; }
+  function stopHere() { hereRun++; hereText(); hereSay(); }
+  function findHere(quiet, done) {
+    var run = ++hereRun, was = form.area.value, road0 = form.street.value, live = function () { return run === hereRun && D && picking && tab === 'add'; };
+    var fail = function (t) { if (run !== hereRun) return; hereText(); hereSay(must() || !quiet ? t : ''); };
+    if (!navigator.geolocation) return fail(NOPOS);
+    hereText('Đang tìm vị trí…'); hereSay();
     navigator.geolocation.getCurrentPosition(function (p) {
       setAuto(true);
+      var pos = { lat: p.coords.latitude, lng: p.coords.longitude, acc: p.coords.accuracy, at: Date.now() };
+      if (must() && farOff(pos)) return fail(farOff(pos));
+      herePos = pos;
       borders().then(function (B) {
-        if (run !== hereRun) return;
-        var pos = { lat: p.coords.latitude, lng: p.coords.longitude }, a = B && wardAt(B, pos.lat, pos.lng);
-        if (!a) return end(B ? 'Chỗ này ngoài địa bàn. Chọn phường, xã bằng tay.' : 'Chưa tải được ranh giới. Kiểm tra mạng rồi bấm lại.');
-        end();
-        if (!picking || (quiet && (form.area.value !== was || form.street.value.trim() || (was && fits(B, was, pos, p.coords.accuracy))))) return;
-        if (a !== form.area.value) { form.area.value = a; complain(); renderAdd(); toast('Đang ở ' + a); }
+        if (!live()) { if (run === hereRun) hereText(); return; }
+        var a = B && wardAt(B, pos.lat, pos.lng), now = form.area.value, own = quiet || done;
+        if (a && a !== now && !(own && now && (now !== was || form.street.value.trim() || fits(B, now, pos, pos.acc)))) { form.area.value = now = a; complain(); renderAdd(); }
+        var end = function (r) {
+          if (!live()) { if (run === hereRun) hereText(); return; }
+          hereText();
+          var name = r && !(pos.acc > 100) && r.street, typed = form.street.value.trim();
+          if (name && form.area.value === now && (!typed || (!own && form.street.value === road0))) {
+            var had = D.streets.concat(D.shops).filter(function (s) { return s.area === now && sameRoad(s.street, name); })[0];
+            form.street.value = had ? had.street : name; complain(); toast('Đang ở ' + form.street.value + (now ? ', ' + short(now) : ''));
+          }
+          if (!a && !now) hereSay(B ? 'Chỗ này ngoài địa bàn. Chọn phường, xã bằng tay.' : 'Chưa tải được ranh giới. Chọn phường, xã bằng tay.');
+          else if (!form.street.value.trim()) hereSay('Chưa rõ tên đường ở đây. Nhập giúp tên đường.');
+          if (done && form.area.value && form.street.value.trim()) done();
+        };
+        if (own && form.street.value.trim()) end(); else addressOf(pos).then(end);
       });
-    }, function (e) {
-      if (e.code === 1) setAuto(false);
-      end(e.code === 1 ? 'Cho phép trình duyệt dùng vị trí rồi bấm lại.' : 'Chưa tìm được vị trí. Chọn phường, xã bằng tay.');
-    }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 5000 });
+    }, function (e) { if (e.code === 1) setAuto(false); fail(e.code === 1 ? DENIED : must() ? NOPOS : 'Chưa tìm được vị trí. Chọn phường, xã bằng tay.'); }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 5000 });
   }
   function current() {
     var k = streetKey(form.street.value), a = form.area.value;
@@ -1271,6 +1309,7 @@ dialog[open]::backdrop{animation:fade .2s}
     x.phone = x.phone.replace(/\D/g, '');
     if (x.phone && !/^\d{9,11}$/.test(x.phone)) { $('#more').open = true; return complain('', 'Số điện thoại cần 9 đến 11 số.'); }
     if (x.expiry && !/^\d{4}-(0[1-9]|1[0-2])$/.test(x.expiry)) return complain('', 'Chọn lại tháng hết hạn.');
+    if (!editing && must() && farOff(gps)) return pinThenSave(force);
     var c = current(), known = c.st || c.list[0];
     x.street = known ? known.street : x.street.replace(/^(đường|duong|đ\.)\s+/i, '');
     var twin = !editing && !force && oldShops().filter(function (o) { return o.sure; }).map(function (o) { return o.s; })[0];
@@ -1818,11 +1857,12 @@ dialog[open]::backdrop{animation:fade .2s}
 
   // ---- Sự kiện ----
   function closePicker() {
+    if (must() && !editing && !(herePos && Date.now() - herePos.at < 6e5)) return findHere(false, closePicker);
     if (!form.area.value) return complain('area', 'Chọn phường, xã');
     if (!form.street.value.trim()) return complain('street', 'Nhập tuyến đường');
     var c = current(); if (c.st || c.list[0]) form.street.value = (c.st || c.list[0]).street;
     if (!editing) { remember('bdtt_area', form.area.value); remember('bdtt_street', form.street.value.trim()); }
-    picking = false; complain(); renderAdd();
+    picking = false; stopHere(); complain(); renderAdd();
   }
   var acts = {
     logout: logout,
@@ -1842,7 +1882,7 @@ dialog[open]::backdrop{animation:fade .2s}
       visitForm = tab === 'add' && !editing && !!b.closest('#shopCard');
       if (visitForm && photo && proof && proof.live && Date.now() - proof.at < 18e5) {
         if (jobs[shopId]) return toast('Ảnh đang định vị. Đợi vài giây rồi bấm lại.');
-        if (proof.lat !== undefined) return visitWithPhoto(visitShop);
+        if (proof.lat !== undefined && !(proof.acc > 100)) return visitWithPhoto(visitShop);
       }
       if (gpsAuto) early = { at: Date.now(), pos: shotPlace() }; $('#visIn').click();
     },
@@ -1871,7 +1911,7 @@ dialog[open]::backdrop{animation:fade .2s}
     force: function () { save(true); },
     allTypes: function () { allTypes = true; drawChips(); },
     typeTab: function (b) { if (typeG === b.dataset.v) return; typeG = b.dataset.v; remember('bdtt_nhom', typeG); pick.type = ''; allTypes = false; drawChips(); },
-    pickStreet: function () { picking = true; if (!editing) form.street.value = ''; renderAdd(); if (gpsAuto && !editing) findHere(true); },
+    pickStreet: function () { picking = true; herePos = null; if (!editing) form.street.value = ''; renderAdd(); if ((gpsAuto || must()) && !editing) findHere(true); },
     here: function () { findHere(false); },
     useWard: function (b) { form.area.value = b.dataset.v; $('#wardMsg').innerHTML = ''; if (!editing) { remember('bdtt_area', b.dataset.v); remember('bdtt_huyen', districtOf(b.dataset.v)); remember('bdtt_tinh', provinceOf(b.dataset.v)); } complain(); renderAdd(); },
     openAreas: openAreas,
@@ -1954,7 +1994,7 @@ dialog[open]::backdrop{animation:fade .2s}
   $('#areas').addEventListener('click', function (e) { if (e.target === this) this.close(); });
   form.addEventListener('input', function (e) { if (e.target.name === 'name') drawDup(); if (e.target.closest('.bad')) complain(); });
   // Đã cho phép định vị một lần thì các quán sau tự ghim khi bắt đầu gõ tên.
-  form.elements.name.addEventListener('focus', function () { if (gpsAuto && !gps && !editing) locate(true); });
+  form.elements.name.addEventListener('focus', function () { if ((gpsAuto || must()) && !gps && !editing) locate(true); });
   $('#doneBox').addEventListener('change', function () {
     var box = this, want = box.checked, c = current(); box.disabled = true;
     call('apiSetStreetDone', c.area, c.street, want).then(function (st) {
