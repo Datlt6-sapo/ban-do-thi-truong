@@ -364,6 +364,11 @@ dialog[open]::backdrop{animation:fade .2s}
 .hours span{border-top:1px solid var(--edge);padding-top:3px}
 .cksw{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;margin:14px 0 0}
 .cksw span{display:inline-flex;align-items:center;gap:6px}
+.item p.meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin-top:4px;font-size:13px;font-weight:600}
+.meta svg.i,.cksw svg.i{width:14px;height:14px;color:var(--ok)}
+.tel{display:inline-flex;align-items:center;gap:4px;color:var(--ok)}
+.pot{color:#5A667D}
+.pot.hi{padding:1px 8px;border-radius:99px;background:#FFE3D6;color:#9A3412}
 .cklbl{font-size:14px;font-weight:600;margin:16px 0 0}
 .cklbl+.hours{margin-top:4px}.cklbl+.cksw{margin-top:6px}
 @media(min-width:800px){
@@ -374,7 +379,7 @@ dialog[open]::backdrop{animation:fade .2s}
 .ckrow{padding:9px 0!important}
 .ckrow .c{display:block;font-size:14px;overflow-wrap:anywhere}
 .ckrow .d{display:inline}.ckrow .m{display:none}
-.ckrow .sw{justify-self:start}
+.ckrow .sw{justify-self:start}.ckrow .tel{display:none}
 .ckrow:hover,.trow:hover{background:#F8FAFD}
 .ckopen{display:grid;grid-template-columns:260px minmax(0,1fr);grid-template-rows:auto 1fr;align-items:start;gap:0 16px;padding-left:66px}
 .ckopen .sign{grid-row:span 2}
@@ -1518,15 +1523,31 @@ dialog[open]::backdrop{animation:fade .2s}
     return nearBusy && !nearPos ? '<p class="muted" style="margin:0">Đang tìm vị trí…</p>' :
       (nearErr ? '<p class="muted" style="margin:0 0 10px">' + nearErr + '</p>' : '') + (nearPos ? '' : '<button type="button" class="btn sec" data-act="near">' + icon('pin') + 'Tìm quán quanh tôi</button>');
   }
+  // ---- Tiềm năng: tự chấm từ thông tin đã nhập. Từ 3 điểm là cao, 2 là vừa. Quán đã dùng Sapo, Đã ký, Từ chối thì không chấm. ----
+  function hot(s) {
+    var g = group(s.software), n = 0, why = [], add = function (k, w) { n += k; why.push(w); };
+    if (g === 'sapo' || s.status === 'Đã ký' || s.status === 'Từ chối') return null;
+    if (s.status === 'Quan tâm' || s.status === 'Hẹn demo') add(3, s.status.toLowerCase()); else if (s.status === 'Đã gặp') add(1, 'đã gặp');
+    if (g === 'chua') add(2, 'chưa dùng phần mềm');
+    if (g === 'doithu' && s.expiry && leftMonths(s) >= -2 && s.expiry + '-01' <= dayAgo(-60)) add(3, leftMonths(s) < 0 ? 'phần mềm đã hết hạn' : 'phần mềm sắp hết hạn');
+    if (s.phone) add(1, 'có SĐT');
+    if (s.size === 'Vừa') add(1, 'quy mô vừa'); else if (s.size === 'Lớn' || s.size === 'Chuỗi') add(2, s.size === 'Lớn' ? 'quy mô lớn' : 'chuỗi');
+    return { n: n, level: n >= 3 ? 'cao' : n === 2 ? 'vừa' : 'thấp', why: why };
+  }
+  function isHot(s) { var h = hot(s); return !!h && h.level === 'cao'; }
+  function metaLine(s) {
+    var h = hot(s), out = (h && h.level !== 'thấp' ? '<span class="pot ' + (h.level === 'cao' ? 'hi' : '') + '">Tiềm năng ' + h.level + '</span>' : '') + (s.phone ? '<span class="tel">' + icon('call') + 'Có SĐT</span>' : '');
+    return out && '<p class="meta">' + out + '</p>';
+  }
   function shopRow(s, here) {
     var open = openShop === s.id, addr = [s.houseNo, s.street].filter(Boolean).join(' ');
-    var rows = !open ? [] : [['SĐT', s.phone], ['Hết hạn', s.expiry && monthVi(s.expiry)], ['Tình trạng', s.status], ['Quy mô', s.size], ['Ghi chú', s.note], ['Phụ trách', s.h && holder(s)], ['Cập nhật', dayVi(s.updatedAt) + ', ' + s.by]].filter(function (r) { return r[1]; });
+    var rows = !open ? [] : [['SĐT', s.phone], ['Hết hạn', s.expiry && monthVi(s.expiry)], ['Tình trạng', s.status], ['Quy mô', s.size], ['Tiềm năng', (function (h) { return h && h.level.charAt(0).toUpperCase() + h.level.slice(1) + (h.why.length ? ': ' + h.why.join(', ') : ''); })(hot(s))], ['Ghi chú', s.note], ['Phụ trách', s.h && holder(s)], ['Cập nhật', dayVi(s.updatedAt) + ', ' + s.by]].filter(function (r) { return r[1]; });
     var tile = function (act, ic, label, cls) { return '<button type="button"' + (cls ? ' class="' + cls + '"' : '') + ' data-act="' + act + '" data-id="' + esc(s.id) + '">' + icon(ic) + '<span>' + label + '</span></button>'; };
     var d = here === 'near' ? away(s) : null, go = d === null ? '' : '<a class="go" target="_blank" rel="noopener" href="' + dirUrl(s) + '" aria-label="Chỉ đường, cách ' + far(d) + '">' + icon('way') + far(d) + '</a>';
     var sw = '<span class="sw ' + group(s.software) + '">' + esc(s.software) + '</span>';
     if (here === 'near') here = '';
     return '<div class="item' + (go ? ' near' : '') + '"><button type="button" class="shop" data-act="shop" data-id="' + esc(s.id) + '" aria-expanded="' + open + '">' + face(s) + '<span><span class="row1"><b>' + esc(s.name) + '</b>' + (go ? '' : sw) + '</span>' +
-      '<p>' + (go ? sw : '') + esc(go ? [s.type, addr].join(', ') : here ? [s.type, s.houseNo && 'số ' + s.houseNo].filter(Boolean).join(', ') : [s.type, addr, short(s.area)].join(', ')) + (inOutbox(s.id) ? ', <strong>chờ gửi</strong>' : '') + (expiring(s) ? ', <strong>hết hạn ' + monthVi(s.expiry) + '</strong>' : hunted(s) ? ', <strong>đã hết hạn ' + monthVi(s.expiry) + '</strong>' : '') + '</p>' + allHen().filter(function (h) { return h.shop === s.id; }).map(henLine).join('') + holdLine(s) + '</span></button>' + go +
+      '<p>' + (go ? sw : '') + esc(go ? [s.type, addr].join(', ') : here ? [s.type, s.houseNo && 'số ' + s.houseNo].filter(Boolean).join(', ') : [s.type, addr, short(s.area)].join(', ')) + (inOutbox(s.id) ? ', <strong>chờ gửi</strong>' : '') + (expiring(s) ? ', <strong>hết hạn ' + monthVi(s.expiry) + '</strong>' : hunted(s) ? ', <strong>đã hết hạn ' + monthVi(s.expiry) + '</strong>' : '') + '</p>' + metaLine(s) + allHen().filter(function (h) { return h.shop === s.id; }).map(henLine).join('') + holdLine(s) + '</span></button>' + go +
       (!open ? '' : '<div class="open">' + signBox(s) + '<dl>' + rows.map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + esc(r[1]) + '</dd>'; }).join('') + '</dl><div class="tiles">' +
         (locked(s) ? '' : (doneToday(s) ? '' : tile('visit', 'cam', 'Ghé lại', 'main')) + tile('hen', 'cal', henOf(s.id) ? 'Đổi hẹn' : 'Hẹn ngày')) +
         (s.edit && s.phone ? '<a href="tel:' + esc(s.phone) + '">' + icon('call') + 'Gọi</a>' : '') +
@@ -1538,13 +1559,14 @@ dialog[open]::backdrop{animation:fade .2s}
   function dirUrl(s) { return 'https://www.google.com/maps/dir/?api=1&amp;destination=' + (+s.lat) + ',' + (+s.lng); }
   function renderList() {
     var q = key($('#q').value);
-    $('#quick').innerHTML = [['near', 'Quanh tôi'], ['hen', 'Có hẹn'], ['mine', D.me.admin ? 'Tôi nhập' : 'Tôi giữ']].concat(D.me.admin ? [] : [['lose', 'Sắp mất giữ']], [['free', 'Chưa ai giữ'], ['chua', 'Chưa dùng phần mềm'], ['doithu', 'Dùng phần mềm khác'], ['exp', 'Sắp hết hạn'], ['noexp', 'Chưa hỏi hạn']]).map(function (x) {
+    $('#quick').innerHTML = [['near', 'Quanh tôi'], ['hen', 'Có hẹn'], ['mine', D.me.admin ? 'Tôi nhập' : 'Tôi giữ'], ['hot', 'Tiềm năng cao'], ['sdt', 'Có SĐT']].concat(D.me.admin ? [] : [['lose', 'Sắp mất giữ']], [['free', 'Chưa ai giữ'], ['chua', 'Chưa dùng phần mềm'], ['doithu', 'Dùng phần mềm khác'], ['exp', 'Sắp hết hạn'], ['noexp', 'Chưa hỏi hạn'], ['nosdt', 'Chưa có SĐT']]).map(function (x) {
       return '<button data-act="quick" data-v="' + x[0] + '" aria-pressed="' + (quick === x[0]) + '">' + x[1] + '</button>';
     }).join('');
     var on = $('#quick [aria-pressed=true]'); if (on) $('#quick').scrollLeft = on.offsetLeft - $('#quick').offsetLeft - 12;
     var hunt = quick === 'exp' ? huntShops() : [], near = quick === 'near' ? nearShops() : [], hen = quick === 'hen' ? allHen() : [], l = newest(filtered().filter(function (s) {
-      return (!q || key(s.name).indexOf(q) >= 0) && (!quick || (quick === 'near' ? near.indexOf(s) >= 0 : quick === 'hen' ? hen.some(function (h) { return h.shop === s.id; }) : quick === 'mine' ? (D.me.admin ? s.mine : mineNow(s) || (s.mine && !!inOutbox(s.id))) : quick === 'lose' ? soonFree(s) && !doneToday(s) : quick === 'free' ? !!s.h && !held(s) : quick === 'exp' ? hunt.indexOf(s) >= 0 && (!huntWho || keeper(s) === huntWho) : quick === 'noexp' ? rival(s) && !s.expiry && (D.me.admin || mineNow(s)) : group(s.software) === quick));
+      return (!q || key(s.name).indexOf(q) >= 0) && (!quick || (quick === 'near' ? near.indexOf(s) >= 0 : quick === 'hen' ? hen.some(function (h) { return h.shop === s.id; }) : quick === 'mine' ? (D.me.admin ? s.mine : mineNow(s) || (s.mine && !!inOutbox(s.id))) : quick === 'lose' ? soonFree(s) && !doneToday(s) : quick === 'hot' ? isHot(s) && !locked(s) : quick === 'sdt' ? !!s.phone : quick === 'nosdt' ? !s.phone && !locked(s) : quick === 'free' ? !!s.h && !held(s) : quick === 'exp' ? hunt.indexOf(s) >= 0 && (!huntWho || keeper(s) === huntWho) : quick === 'noexp' ? rival(s) && !s.expiry && (D.me.admin || mineNow(s)) : group(s.software) === quick));
     }));
+    if (quick === 'hot') l.sort(function (a, b) { return hot(b).n - hot(a).n; });
     if (quick === 'hen') { var at = {}; hen.forEach(function (h, i) { if (!(h.shop in at)) at[h.shop] = i; }); l.sort(function (a, b) { return at[a.id] - at[b.id]; }); }
     if (quick === 'near') { l.sort(function (a, b) { return away(a) - away(b); }); if (!nearPos) { $('#listBox').innerHTML = '<h2>Quanh tôi</h2>' + nearNote(); return; } }
     if (quick === 'exp') {
@@ -1555,7 +1577,7 @@ dialog[open]::backdrop{animation:fade .2s}
         (l.length > limit ? '<button class="btn sec" data-act="more">Xem thêm</button>' : '');
       return;
     }
-    $('#listBox').innerHTML = '<h2>' + l.length + ' quán' + ({ near: ' trong 5 km', hen: ' có hẹn', lose: ' sắp mất giữ' }[quick] || '') + '</h2>' + (l.length ? l.slice(0, limit).map(function (s) { return shopRow(s, quick === 'near' ? 'near' : ''); }).join('') : '<p class="muted">Không có quán phù hợp.</p>') +
+    $('#listBox').innerHTML = '<h2>' + l.length + ' quán' + ({ near: ' trong 5 km', hen: ' có hẹn', lose: ' sắp mất giữ', hot: ' tiềm năng cao', sdt: ' có SĐT', nosdt: ' chưa có SĐT' }[quick] || '') + '</h2>' + (l.length ? l.slice(0, limit).map(function (s) { return shopRow(s, quick === 'near' ? 'near' : ''); }).join('') : '<p class="muted">Không có quán phù hợp.</p>') +
       (l.length > limit ? '<button class="btn sec" data-act="more">Xem thêm</button>' : '');
   }
 
@@ -1662,7 +1684,7 @@ dialog[open]::backdrop{animation:fade .2s}
   function ckItem(p, many) {
     var s = p.s, sh = s.shop && D.shops.filter(function (x) { return x.id === s.shop; })[0] || s, sw = sh.software || 'Chưa rõ', why = p.why.length && p.state !== 'ok';
     return '<div class="item"><button type="button" data-act="shop" data-id="' + esc(s.id) + '" aria-expanded="' + (openShop === s.id) + '" class="ckrow"><span class="t">' + p.at.slice(11, 16) + (many ? '<small>' + dayVi(p.day).slice(0, 5) + '</small>' : '') + '</span>' +
-      '<span><b>' + esc(s.name) + '</b>' + (s.shop ? '<span class="tag">Ghé lại</span>' : '') + '<p>' + (why ? '<strong>' + esc(p.why.join('. ')) + '</strong>' : '<span class="m">' + esc([s.type, s.street].join(', ')) + '</span><span class="d">' + esc([s.street, short(s.area)].join(', ')) + '</span>') + '</p></span>' +
+      '<span><b>' + esc(s.name) + '</b>' + (s.shop ? '<span class="tag">Ghé lại</span>' : '') + '<p>' + (why ? '<strong>' + esc(p.why.join('. ')) + '</strong>' : '<span class="m">' + esc([s.type, s.street].join(', ')) + '</span><span class="d">' + esc([s.street, short(s.area)].join(', ')) + '</span>') + '</p>' + metaLine(sh) + '</span>' +
       '<span class="c">' + esc(s.type) + '</span><span class="sw ' + group(sw) + '">' + esc(sw) + '</span><span class="c">' + (sh.phone ? esc(sh.phone) : '<span class="muted">Chưa có</span>') + '</span></button>' + (openShop === s.id ? ckOpen(p) : '') + '</div>';
   }
   // Số điểm được tính theo từng giờ trong ngày, giờ trống vẫn hiện để thấy quãng nghỉ.
@@ -1672,6 +1694,12 @@ dialog[open]::backdrop{animation:fade .2s}
     var ks = Object.keys(h).map(Number), from = Math.min(8, Math.min.apply(0, ks)), to = Math.max(17, Math.max.apply(0, ks)), top = Math.max(4, Math.max.apply(0, ks.map(function (k) { return h[k]; }))), out = '';
     for (var k = from; k <= to; k++) out += '<li' + (h[k] ? '' : ' class="zero"') + ' aria-label="' + k + ' giờ: ' + (h[k] || 0) + ' điểm">' + (h[k] ? '<b>' + h[k] + '</b>' : '') + '<i style="height:' + Math.round((h[k] || 0) / top * 44) + 'px"></i><span>' + k + 'h</span></li>';
     return '<p class="cklbl">Điểm theo giờ</p><ul class="hours">' + out + '</ul>';
+  }
+  // Trong số quán được tính: bao nhiêu quán xin được SĐT, bao nhiêu quán đáng theo. Quán tới nhiều lần chỉ đếm một.
+  function potLine(l) {
+    var ids = {}; l.forEach(function (p) { if (p.state === 'ok') ids[p.s.shop || p.s.id] = 1; });
+    var x = D.shops.filter(function (s) { return ids[s.id]; }); if (!x.length) return '';
+    return '<p class="cklbl">Chất lượng</p><p class="cksw"><span>' + icon('call') + 'Có SĐT <b>' + x.filter(function (s) { return s.phone; }).length + '/' + x.length + '</b></span><span>Tiềm năng cao <b>' + x.filter(isHot).length + '</b></span></p>';
   }
   function swLine(l) {
     var c = countBy(l.filter(function (p) { return p.state === 'ok'; }), function (p) { var s = p.s; return (s.shop && D.shops.filter(function (x) { return x.id === s.shop; })[0] || s).software || 'Chưa rõ'; });
@@ -1692,7 +1720,7 @@ dialog[open]::backdrop{animation:fade .2s}
     var out = viewTabs() + '<div class="chips quick">' + opts.map(function (o) { return '<button type="button" data-act="ckRange" data-v="' + o[0] + '" aria-pressed="' + (o[0] === ckRange) + '">' + o[1] + '</button>'; }).join('') + '</div>';
     if (who) {
       var l = all.filter(function (p) { return p.s.by === who; }), days = daysOf(l), sc = ckScore(l), ds = Object.keys(days).sort().reverse();
-      out += (D.me.admin ? '<button type="button" class="link" data-act="ckBack">‹ Cả đội</button>' : '') + '<div class="ckgrid"><div class="card ckside"><div class="head"><h2>' + esc(who) + '</h2><b>' + sc[1] + '</b></div>' + prog(sc[0], target()) + '<p class="muted" style="margin:0">' + (l.length ? count(l, 'ok') + ' điểm được tính' + (ds.length > 1 ? ' trong ' + ds.length + ' ngày' : '') + (function (n) { return n ? ', gồm ' + n + ' ghé lại' : ''; })(l.filter(function (p) { return p.s.shop && p.state === 'ok'; }).length) + (ckLine(l) ? ', ' + ckLine(l) : '') : 'Chưa có điểm nào.') + '</p>' + (ds.length === 1 ? hourBars(l) : '') + swLine(l) + (D.me.admin && ds.length === 1 ? '<button type="button" class="link" data-act="routeOf" data-v="' + ds[0] + '">' + icon('map') + 'Xem lộ trình trên bản đồ</button>' : '') +
+      out += (D.me.admin ? '<button type="button" class="link" data-act="ckBack">‹ Cả đội</button>' : '') + '<div class="ckgrid"><div class="card ckside"><div class="head"><h2>' + esc(who) + '</h2><b>' + sc[1] + '</b></div>' + prog(sc[0], target()) + '<p class="muted" style="margin:0">' + (l.length ? count(l, 'ok') + ' điểm được tính' + (ds.length > 1 ? ' trong ' + ds.length + ' ngày' : '') + (function (n) { return n ? ', gồm ' + n + ' ghé lại' : ''; })(l.filter(function (p) { return p.s.shop && p.state === 'ok'; }).length) + (ckLine(l) ? ', ' + ckLine(l) : '') : 'Chưa có điểm nào.') + '</p>' + (ds.length === 1 ? hourBars(l) : '') + potLine(l) + swLine(l) + (D.me.admin && ds.length === 1 ? '<button type="button" class="link" data-act="routeOf" data-v="' + ds[0] + '">' + icon('map') + 'Xem lộ trình trên bản đồ</button>' : '') +
         (ds.length > 1 ? ds.map(function (d) { var n = count(days[d], 'ok'); return '<div class="item"><button type="button" data-act="ckRange" data-v="' + d + '"><span class="row1"><span>' + dayVi(d).slice(0, 5) + '</span><span>' + n + '/' + target() + ' ›</span></span>' + prog(n, target()) + '<p>' + ckLine(days[d]) + '</p></button></div>'; }).join('') : '') + '</div><div>' +
         (l.length ? '' : '<div class="card"><p class="muted" style="margin:0">Chưa có quán nào trong khoảng này.</p></div>') + ckPart(l, 'xem', 'Cần xem') + ckPart(l, 'thieu', 'Chưa đủ, không tính') + ckPart(l, 'loai', 'Đã loại') + ckPart(l, 'ok', 'Được tính') + '</div></div>';
     } else {
